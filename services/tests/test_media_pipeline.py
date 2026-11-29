@@ -1,0 +1,86 @@
+"""Actual decoder checks on generated footage, independent of customer media/models."""
+import hashlib
+import json
+import shutil
+import subprocess
+import threading
+from pathlib import Path
+
+import pytest
+
+from fravli import worker
+
+
+@pytest.mark.skipif(not shutil.which('ffmpeg'), reason='FFmpeg is required for real decoder tests')
+def test_prepare_uses_actual_timestamps_and_produces_playable_proxy(tmp_path, monkeypatch):
+    source=tmp_path/'input.mp4'
+    subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','testsrc2=size=160x240:rate=24:duration=2.1',
+                    '-vf','setpts=PTS+3/TB','-c:v','libx264','-pix_fmt','yuv420p','-threads','1',str(source)],check=True)
+    original=source.read_bytes()
+    saved={}
+    class Stream:
+        def __enter__(self): return self
+        def __exit__(self,*_): pass
+        def raise_for_status(self): pass
+        def iter_bytes(self,size):
+            for offset in range(0,len(original),size): yield original[offset:offset+size]
+    class Client:
+        def __init__(self,*_,**__): pass
+        def __enter__(self): return self
+        def __exit__(self,*_): pass
+        def stream(self,*_,**__): return Stream()
+    monkeypatch.setattr(worker.httpx,'Client',Client)
+    def store(path,key,token):
+        saved[key]=path.read_bytes()
+        return {'sha256':hashlib.sha256(saved[key]).hexdigest()}
+    monkeypatch.setattr(worker,'store_file',store)
+    stage={'asset_id':'00000000-0000-0000-0000-000000000001','media_token':'unused',
+           'input':{'source_key':'source.bin'},'id':'00000000-0000-0000-0000-000000000002','fence':1}
+    result=worker.prepare(stage,threading.Event())
+    assert result['source_start_ms']==3000
+    assert result['timeline_map']=={'source_origin_ms':3000,'proxy_origin_ms':0,'speed':1}
+    assert result['evidence'][0]['timestamp_ms']==0
+    assert result['evidence'][0]['source_pts_ms']==3000
+    times=[e['timestamp_ms'] for e in result['evidence']]
+    assert times==sorted(times) and 4<=len(times)<=6
+    assert all(480<=b-a<=550 for a,b in zip(times,times[1:]))
+    assert result['source_sha256']==hashlib.sha256(original).hexdigest()
+    proxy=tmp_path/'proxy.mp4';proxy.write_bytes(saved[result['proxy_key']])
+    raw=subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(proxy)])
+    video=json.loads(raw)['streams'][0]
+    assert float(video['start_time'])==0
+    assert video['width']==160 and video['height']==240
+    assert abs(float(video['duration'])-result['duration_ms']/1000)<0.05
+
+
+@pytest.mark.skipif(not shutil.which('ffmpeg'), reason='FFmpeg is required for real decoder tests')
+def test_proxy_keeps_delayed_audio_aligned(tmp_path, monkeypatch):
+    import struct
+    source=tmp_path/'delayed.mp4'
+    subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','testsrc2=size=160x240:rate=24:duration=2',
+                    '-itsoffset','0.3','-f','lavfi','-i','sine=frequency=440:sample_rate=48000:duration=1.7',
+                    '-c:v','libx264','-threads','1','-c:a','aac','-output_ts_offset','3',str(source)],check=True)
+    original=source.read_bytes();saved={}
+    class Stream:
+        def __enter__(self): return self
+        def __exit__(self,*_): pass
+        def raise_for_status(self): pass
+        def iter_bytes(self,size): yield original
+    class Client:
+        def __init__(self,*_,**__): pass
+        def __enter__(self): return self
+        def __exit__(self,*_): pass
+        def stream(self,*_,**__): return Stream()
+    monkeypatch.setattr(worker.httpx,'Client',Client)
+    def store(path,key,token):
+        saved[key]=path.read_bytes()
+        return {'sha256':hashlib.sha256(saved[key]).hexdigest()}
+    monkeypatch.setattr(worker,'store_file',store)
+    result=worker.prepare({'asset_id':'00000000-0000-0000-0000-000000000001','media_token':'unused',
+        'input':{'source_key':'source.bin'},'id':'00000000-0000-0000-0000-000000000002','fence':1},threading.Event())
+    assert result['has_audio'] and 250<result['audio_offset_ms']<320
+    proxy=tmp_path/'proxy.mp4';proxy.write_bytes(saved[result['proxy_key']])
+    samples=subprocess.check_output(['ffmpeg','-v','error','-i',str(proxy),'-vn','-ac','1','-ar','48000','-f','f32le','pipe:1'])
+    floats=struct.unpack('<'+'f'*(len(samples)//4),samples)
+    assert max(abs(s) for s in floats[:int(.2*48000)])<0.002
+    assert max(abs(s) for s in floats[int(.35*48000):int(.5*48000)])>0.05
