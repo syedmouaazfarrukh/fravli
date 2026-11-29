@@ -17,7 +17,7 @@ Next: Mo reviews the approach; locate sample assets; then prepare the compact im
 
 ## 2026-11-29: repository setup
 
-Mo selected `https://github.com/syedmouaazfarrukh/fravli.git`. Verified the remote is empty and public. Preparing the initial planning commit on `main`; confidential source materials and local assistant continuity files are excluded from tracking. No application tests apply to this documentation-only setup.
+Mo selected `https://github.com/syedmouaazfarrukh/fravli.git`. Verified the remote is empty and public. Initial planning commit `46da600` was pushed to `main`; local HEAD and the live remote ref were verified identical. Confidential source materials and local assistant continuity files are excluded from tracking. No application tests apply to this documentation-only setup.
 
 ## 🔌 Connections needed
 
