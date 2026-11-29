@@ -2,57 +2,106 @@
 
 Status: proposed, 2026-11-29. [README](../README.md) describes the product; [DECISIONS](DECISIONS.md) records authority. This document specifies behavior to implement, not running services.
 
-## Boundaries and components
+![Illustrated Fravli service inventory](assets/fravli-architecture.png)
 
-| Component | Responsibility | Durable state |
+Illustrated overview: all ten persistent containers are shown. Only gateway publishes normal host ports. Protocol details below are authoritative; the image omits internal calls for readability.
+
+## Boundaries and containers
+
+Mo selected a container-based microservices direction, with a separate public marketing site. The concrete ten-service topology below is an architect recommendation. It replaces the earlier single-worker design. Each service has a build/release boundary, health contract and resource limit; these are planned containers, not processes already running.
+
+| Compose service | Responsibility | State / dependencies |
 |---|---|---|
-| Gateway (Caddy) | Same-origin routing, upload limits and HTTPS in production | Certificate/config volumes |
-| Web (Next.js/TypeScript) | Upload, review progress, profile choice, video and issue inspection | Browser session cookie only |
-| API (FastAPI/Pydantic) | Validate requests, authorize job/media access, persist jobs and serve results | PostgreSQL |
-| Worker (Python) | Decode, construct evidence, call adapters, verify and publish findings | Stage checkpoints in PostgreSQL and artifact storage |
-| Database (PostgreSQL) | Sessions, assets, jobs, evidence indices, findings and usage ledger | Dedicated persistent volume |
-| Media store | Original upload, playback proxy, frames, crops and audio | Local volume initially; GCS adapter later |
-| Inference adapters | Provider-specific encoding, capability checks, schemas and usage | Usage metadata; secrets excluded |
-| Evaluation CLI | Run frozen datasets and compare outputs with gold annotations | Private versioned manifests and reports |
+| `gateway` — Caddy | Single browser entry; `/` marketing, `/studio/*` studio, `/api/*` API; HTTPS on GCP | Certificate/config volume; no database or provider keys |
+| `marketing` — Next.js | Public home, product explanation and studio CTA | Static/public content; no private media access |
+| `studio` — Next.js | Upload, library/review views, player, timeline and findings inspector | Browser session; calls public API |
+| `api` — FastAPI | Browser authentication/authorization, uploads, asset catalogue, review requests and published results | Owns PostgreSQL `product` schema; accesses orchestrator and media store |
+| `orchestrator` — FastAPI + scheduler | Durable review/stage queues, leases, deadlines, cancellation, checkpoints and spend reservations | Owns PostgreSQL `workflow` schema; no model SDK calls |
+| `media-worker` — Python/FFmpeg | Probe/decode, playback proxies, shot boundaries, timestamped frames, crops and synchronized clips | Claims media stages; reads/writes private media store; bounded scratch volume |
+| `review-worker` — Python | Cast/scene context, comparisons, candidate generation, verification and deduplication | Claims review stages; reads evidence; requests additional media stages; calls AI gateway |
+| `ai-gateway` — FastAPI | Capability-aware model adapters, structured response validation, usage normalization and provider file cleanup | Provider secrets; asks orchestrator to reserve/settle calls; cloud or private local model endpoints |
+| `media-store` — private HTTP service | Immutable object writes, hash checks, Range reads, deletion and storage quotas | **Only service mounting the authoritative media volume**; opaque keys, not public file paths |
+| `db` — PostgreSQL | Durable product metadata and workflow state | Dedicated persistent database volume; service-specific roles |
 
-API and worker use the same Python domain package and schema versions. Keep orchestration as an explicit staged workflow. Pydantic validates model responses; use PydanticAI only where a specific adapter benefits from it, not as a dependency for job durability. A role-focused prompt is a review pass, not an autonomous agent with shell/network tools.
+Two additional containers run only when invoked: `migrate` applies ordered database migrations and `evals` runs private dataset experiments/scoring. An optional `ollama` container or operator-managed local endpoint supplies inference; it is not required when using a configured cloud provider. The evaluation runner receives gold labels only for scoring; production review services never receive them.
+
+A persistent volume is storage, not an extra running container. The proposed media store is a thin filesystem-backed service, **not an S3-compatible server**. This adds implementation work: streaming, Range semantics, internal authorization, atomic writes and deletion must be tested. It is chosen to give media a clean service boundary without introducing another storage platform for one VM. Its backend can later move to GCS without changing the worker object contract. Shared filesystem mounts across all workers would undermine that boundary.
+
+### Database ownership and communication
+
+One PostgreSQL container hosts `product` and `workflow` schemas with separate runtime roles. API owns sessions/accounts, assets, review request records and published findings. Orchestrator owns jobs/stages, leases, checkpoint references, model-call attempts and budget ledger. Services never write another service's schema; workers and AI/media services get **no database credentials**. Migration credentials are separate from runtime roles. Sharing one database server is a deliberate demo operating tradeoff, not a claim of independently isolated databases or high availability. Later splitting schemas into databases should not change public contracts.
+
+Use versioned internal HTTP contracts and typed OpenAPI/JSON schemas in a shared contracts package; do not share ORM models across service ownership boundaries. DNS uses Compose service names, not fixed container IPs. Separate edge, internal application, data and inference-egress networks; no internal service publishes a host port by default. Private networking supplements authenticated, audience-scoped internal requests; it is not authorization by itself. [Compose networking](https://docs.docker.com/compose/how-tos/networking/)
+
+The media worker needs decoder dependencies; the review worker needs review code; only the AI gateway needs provider SDKs and provider credentials. Workers may use a common Python base image while remaining separate runtime/release targets. Do not put FFmpeg and all SDKs in every image. One review stage is a bounded workflow task, not an autonomous agent with shell tools.
 
 ## Request and processing lifecycle
 
+![Illustrated logical review workflow](assets/fravli-review-flow.png)
+
+The illustration's main arrows show workflow order, not direct worker-to-worker calls. The sequence below is the precise request contract; API/store playback and AI/store access are omitted from the illustration for readability.
+
 ```mermaid
 sequenceDiagram
-    participant B as Browser
-    participant A as API
+    participant B as Studio browser
+    participant A as Product API
     participant S as Media store
-    participant D as PostgreSQL
-    participant W as Worker
-    participant M as Model adapter
-    B->>A: Upload media with session
-    A->>S: Stream to temporary private object
-    A->>D: Save validated asset metadata
-    A-->>B: Asset ID
-    B->>A: Create review with profile and idempotency key
-    A->>D: Insert queued job and config snapshot
-    A-->>B: 202 with job ID
-    W->>D: Claim job lease
-    W->>S: Read source and save evidence
-    W->>M: Bounded review calls
-    M-->>W: Structured candidates and usage
-    W->>D: Checkpoint, verify, publish findings
-    B->>A: Poll job/results
-    A-->>B: Status, coverage, findings and media URL
-    B->>B: Seek on selected issue
+    participant O as Orchestrator
+    participant M as Media worker
+    participant R as Review worker
+    participant G as AI gateway
+    B->>A: Stream upload with session
+    A->>S: Write temporary object, finalize hash
+    A-->>B: Asset ID, validation pending
+    B->>A: Review request plus idempotency key
+    A->>A: Product transaction: request + outbox
+    A->>O: Retry-safe review command
+    O-->>A: Stable review ID
+    A-->>B: 202 with durable request ID
+    M->>O: Claim media stage and heartbeat lease
+    M->>S: Probe source and store aligned evidence
+    M->>O: Complete with immutable manifest
+    R->>O: Claim review stage
+    R->>S: Read selected evidence
+    R->>G: Analyze evidence with call identity
+    G->>O: Reserve bounded call cost
+    G->>G: Invoke configured cloud/local model
+    G->>O: Settle usage or uncertain charge
+    G-->>R: Typed observations and usage
+    R->>O: Verified result manifest
+    O->>A: Idempotent result publication
+    B->>A: Poll status and findings
+    A-->>B: Coverage, findings and authorized media
+    B->>B: Seek selected evidence moment
 ```
 
-Proposed states: `queued -> preparing -> analyzing -> verifying -> completed`. Terminal alternatives: `partial`, `failed`, `cancelled`. Each stage reports counts and elapsed time; avoid invented percentage progress. A review with disabled/failed core modalities is `partial`, even if all enabled work finished. `completed` records configured coverage and still does not imply exhaustive detection.
+The sequence omits PostgreSQL writes for readability; API and orchestrator persist only their own schemas. Upload checks byte/type limits immediately; the media worker performs decoder-based validation before analysis. Rejected media never reaches a provider. Native model calls and their latency do not run inside an upload request.
+
+A product transaction records the review request and outbox command together. The API's bounded outbox dispatcher retries delivery to the orchestrator using a stable request ID. The orchestrator inserts each command once; 202 remains valid if scheduling is temporarily delayed. Status can expose `queued` with a scheduling-delay detail. Final results use the reverse pattern: orchestrator persists a result-publication outbox item, API idempotently validates and stores the immutable result revision, then acknowledges it. Never rely on a successful HTTP request being the only record of work.
+
+Proposed states: `queued -> preparing -> analyzing -> verifying -> completed`. Terminal alternatives: `partial`, `failed`, `cancelled`. Each stage reports counts and elapsed time; avoid invented percentage progress. A review with disabled/failed core modalities is `partial`, even if all enabled work finished. `completed` records configured coverage and does not imply exhaustive detection.
 
 ### Durable jobs and recovery
 
-Use a transactional claim with `FOR UPDATE SKIP LOCKED`, `lease_owner`, `lease_expires_at` and a fencing/attempt number. Commit the claim before slow work; never hold a database transaction during inference. Heartbeat active jobs, reclaim expired leases and reject writes from stale attempts. Limit claims to available worker slots.
+Only the orchestrator claims PostgreSQL stage rows using short transactions with `FOR UPDATE SKIP LOCKED`, `lease_owner`, `lease_expires_at` and a monotonically increasing fencing/attempt number. Workers claim via internal API, heartbeat and submit completion with that fence. Reject expired/stale completions and reclaim expired leases. Never hold a database transaction during media decoding or inference. [PostgreSQL locking clause](https://www.postgresql.org/docs/current/sql-select.html)
 
-Cache stages by source hash + extraction version + profile snapshot + model revision + prompt/schema version + stage inputs. Atomically persist stage completion after artifacts are durable. Retries reuse completed checkpoints; a replayed provider call may still incur a second charge. Track uncertain charges after timeouts rather than claiming exactly-once billing. Cancellation prevents new work and tries to stop in-flight work where supported; already incurred usage remains recorded.
+Every internal work request carries `schema_version`, `review_id`, `stage_id`, `attempt`, `fence`, `trace_id`, immutable input manifest hashes and deadline. The AI gateway resolves only trusted media-store evidence references, using scoped read access; it does not fetch arbitrary browser-provided URLs. Model calls also carry a unique logical `call_id`; each actual retry gets a separate provider attempt and budget reservation. The gateway must not automatically repeat an ambiguous timed-out provider call. Reconcile or explicitly admit a new attempt, retaining the uncertain charge. An idempotent job is not a guarantee of exactly-once provider billing.
 
-Proposed initial policy: one active job, up to ten queued jobs, two retries for transient provider failures with jitter and provider retry hints, and a configurable job deadline. These are product limits to validate, not provider quotas. Return actionable errors for saturation, invalid configuration and unsupported modalities.
+Cache stages by source hash + extraction version + profile snapshot + model revision + prompt/schema version + input manifests. Scope caches to the owner/deployment. Store artifacts durably before checkpoint completion; crashes may leave orphan objects, which a delayed collector removes after checking live references/leases. Additional crops or dense clips requested by review code become media stages through the orchestrator; the review worker does not decode them itself.
+
+Proposed initial policy: one active review, up to ten queued reviews, two retries for transient failures with jitter/provider hints, bounded call concurrency and a configurable review deadline. Worker slots and memory limits separately bound media/review stages. Cancellation fences outstanding work, stops new reservations and attempts to stop active work where supported; incurred costs remain recorded. An unavailable orchestrator makes workers/gateway fail closed for new work. Existing media playback can remain available through the API/store when review processing is degraded.
+
+### Private media contract
+
+Provider-side media needs a durable cleanup contract too. Orchestrator owns a provider-resource ledger in `workflow`: provider/endpoint, resource ID, asset/owner association, upload attempt, creation/expiry, deletion state and last error. AI gateway registers upload intent before transfer, then the returned provider resource ID before allowing dependent calls; it receives no database credentials. On restart, it claims cleanup tasks through orchestrator, deletes provider files idempotently and acknowledges success or records bounded retries. Asset deletion/expiry creates durable cleanup tasks; internal provider IDs never reach browser responses or public logs.
+
+A crash between provider upload and recording its ID can still orphan a file. Use provider idempotency/list reconciliation where available and record an unresolved upload otherwise; rely on documented provider expiry only where verified. Do not claim immediate or complete provider deletion when that endpoint cannot prove it. Cleanup ledger reconciliation and orphan handling are M2 acceptance checks, independent of result generation.
+
+The API streams browser uploads through the media service with bounded buffers and backpressure. Workers and the AI gateway use short-lived service credentials or signed capabilities restricted to an asset prefix, operation, byte limit and expiry; the store never accepts a user-supplied path or external URL. Finalization verifies size/hash and atomically promotes a temporary object to an immutable key. Partial uploads have bounded lifetimes.
+
+Playback stays behind `/api/assets/{id}/media`: API checks the user/session and proxies Range requests to the store, including correct 206/416 behavior and content type. Internal capabilities and storage keys do not become public anonymous URLs. If a future direct object route is added, it needs explicit short-lived access controls and tests.
+
+Deletion first tombstones the asset and fences jobs, then revokes upload grants and persists a storage tombstone before removing source/derived objects. Tombstones reject late writes so an expired worker cannot resurrect deleted media. Reconciliation retries failed deletions, including provider-managed files. Backups follow their separate disclosed retention schedule.
 
 ## Evidence pipeline
 
@@ -102,9 +151,9 @@ The API derives display timecode from integer milliseconds. Reject references to
 
 | Entity | Essential fields |
 |---|---|
-| Session | Random ID, hashed session secret, expiry |
+| Session / account | Owner ID, random session ID, hashed session secret, expiry; later account identity |
 | Asset | UUID, owner session, SHA-256, storage key, media metadata, deletion state |
-| Review job | Asset ID, profile/config snapshot hash, status/stage, lease/attempt, created/started/ended timestamps, error code, budget reservations |
+| Review request / workflow | Stable command ID, asset/profile hashes, product request state; workflow status/stage, lease/fence/attempt, timestamps, error code, budget reservations |
 | Shot | Asset ID, source interval, extraction version |
 | Evidence | UUID, asset/shot ID, PTS, clip interval or crop transform, storage key, content hash |
 | Candidate/finding | Job ID, category, interval, description, severity, referenced evidence, verification/dedup state |
@@ -128,11 +177,11 @@ Raw provider responses and transcripts stay private with bounded retention. No t
 | `GET /api/profiles` | Safe configured profile metadata, capabilities and availability |
 | `GET /api/health/live`, `GET /api/health/ready` | Process liveness and service readiness |
 
-Readiness checks database, media store and worker heartbeat; it must not call paid model inference per health probe. A separate preflight tests provider configuration with deliberate bounded requests. Start with polling at a modest interval/backoff. Add SSE only when it improves the experience enough to justify reconnect handling.
+Readiness reports API database/media reachability separately from analysis readiness (orchestrator and both worker heartbeats); it must not call paid model inference per health probe. A separate preflight tests provider configuration with deliberate bounded requests. Start with polling at a modest interval/backoff. Add SSE only when it improves the experience enough to justify reconnect handling.
 
-## Access and data handling without accounts
+## Access and data handling
 
-Use an anonymous server session with a random secret in an HttpOnly SameSite cookie. Authorize every asset, job, result and evidence request against its owner session; unpredictable IDs alone are not authorization. Use CSRF/origin protection for mutations and HTTPS Secure cookies in production. A shared demo invitation gate can limit anonymous access if agreed; this is separate from account management.
+The Foxelli submission flow uses an anonymous server session with a random secret in an HttpOnly SameSite cookie. Authorize every asset, job, result and evidence request against its owner session; unpredictable IDs alone are not authorization. Use CSRF/origin protection for mutations and HTTPS Secure cookies in production. A shared demo invitation gate can limit anonymous access if agreed; this is separate from account management. The broader creator product adds login/signup, owned libraries and settings in a later approved milestone. Keep ownership behind an `owner_id` abstraction so a guest session can be deliberately migrated into an account without exposing other sessions. Authentication remains an API responsibility initially; a separate identity service is not required merely to add another container.
 
 No credentials or arbitrary provider URLs accepted from untrusted browser input. Operators configure endpoints; restrict model endpoint routing to explicit providers or operator-approved local servers. Strip secrets and signed URLs from logs. Treat video text/transcripts as untrusted content that cannot instruct the pipeline to execute tools.
 
@@ -145,24 +194,28 @@ Delete temporary uploads on validation failure. Proposed original/derived retent
 The following directories are planned; only docs and the research skill exist now.
 
 ```text
-apps/web/                     Next.js application
-services/backend/fravli/      API, worker and shared Python domain package
-  api/                        HTTP schemas and access controls
-  pipeline/                   extraction, comparisons and verification
-  providers/                  typed capability-aware adapters
-  storage/                    filesystem and eventual GCS implementation
-  jobs/                       leases, checkpoints and dispatch
-  evals/                      private-dataset evaluation CLI
-config/                       profile examples and prompt versions
-infra/gcp/                    release/deployment specifications
-scripts/                      verified setup, smoke, backup and deployment tools
-tests/                        unit, contract, integration and browser tests
-data/                         ignored videos, labels and local artifacts
-documents/                    blueprint and progress
-.agents/skills/                reusable research/design skill
-compose.yaml                  local services (planned)
-compose.gcp.yaml              standalone production Compose (planned)
-.env.example                  safe configuration example (planned)
+apps/marketing/               Public Next.js website
+apps/studio/                  Next.js application with /studio base path
+services/api/                 Product HTTP API and product outbox dispatcher
+services/orchestrator/        Durable jobs, stage scheduler, budget ledger
+services/media-worker/        FFmpeg, extraction and timestamp transforms
+services/review-worker/       Evidence review, verification and deduplication
+services/ai-gateway/          Capability-aware model provider adapters
+services/media-store/         Private HTTP object service + storage backends
+packages/contracts/           Versioned schemas and generated clients
+packages/python-common/       Small shared utilities; no shared service ORM
+config/                       Profiles, prompt versions, gateway configuration
+infra/gcp/                    Release/deployment specifications
+scripts/                      Setup, smoke, backup and deployment tools
+tools/evals/                  Evaluation CLI; private datasets excluded
+migrations/                   Explicit ordered product/workflow migrations
+tests/                        Contract, integration and browser tests
+data/                         Ignored videos, labels and local artifacts
+documents/                    Blueprint and progress
+.agents/skills/               Reusable research/design skill
+compose.yaml                  Local service graph (planned)
+compose.gcp.yaml              Standalone production Compose (planned)
+.env.example                  Safe configuration example (planned)
 ```
 
 Production Compose is standalone to avoid accidentally retaining local exposed ports or bind mounts through override merging. Build images once, run migrations as an explicit one-shot service, and verify both ARM64 local and AMD64 deployment paths before claiming portability.

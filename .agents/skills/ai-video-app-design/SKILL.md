@@ -15,7 +15,7 @@ Research unstable claims through current primary documentation: model modalities
 
 ## Make the architecture concrete
 
-Use [the design checklist](references/design-checklist.md) for relevant decisions. Explain the complete upload-to-result flow, component boundaries, durable state, asynchronous job lifecycle, failure/recovery behavior, media storage, identity/access and deployment topology. Include a small Mermaid diagram when it makes the system easier to assess.
+Use [the design checklist](references/design-checklist.md) for relevant decisions. Explain the complete upload-to-result flow, component boundaries, durable state, asynchronous job lifecycle, failure/recovery behavior, media storage, identity/access and deployment topology. Choose diagrams for the audience: retain an accurate protocol/source diagram, and when requested create illustrated architecture and interface concepts with image generation. Check every service label and boundary against the architecture contract; label concepts and illustrative data honestly. Keep project assets and their prompts in the repository. For containerized designs, distinguish runtime services, on-demand tools and volumes; specify protocol/schema ownership rather than treating process separation as sufficient architecture.
 
 For perception, specify how evidence is selected, cropped, timestamped and compared. Preserve source presentation timestamps through proxies and clips. Identify what a whole-video pass misses and how the proposed method will test that hypothesis. Describe motion/audio requirements separately from still-image reasoning; lip-sync cannot be proven from sparse frames or transcripts alone.
 

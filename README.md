@@ -1,12 +1,14 @@
 # Fravli
 
+<img src="documents/assets/fravli-logo-concept.png" alt="Fravli logo concept" width="360">
+
 **Catch the break in the story.**
 
-Fravli is a proposed AI reviewer for short, AI-generated drama episodes. Upload an episode, receive evidence-backed notes, and click each note to inspect the relevant moment.
+Fravli is a proposed video-review studio, starting with short, AI-generated drama episodes and growing into a workspace for creators. Upload an episode, receive evidence-backed notes, and click each note to inspect the relevant moment.
 
 > **Design blueprint, 2026-11-29.** This repository contains research and design documents, not a running application. Architecture choices are proposals until recorded as accepted in [DECISIONS.md](documents/DECISIONS.md). Commands labelled **planned** describe the implementation contract and will not run against this documentation-only checkout. There is no live URL or measured accuracy yet.
 
-[Architecture](documents/02-ARCHITECTURE.md) · [Models and stack](documents/03-TECH-STACK.md) · [Evaluation](documents/06-EVALUATION.md) · [Local/GCP runbook](documents/07-OPERATIONS.md) · [Implementation plan](documents/04-IMPLEMENTATION-PLAN.md) · [Research and skills](documents/09-RESEARCH-AND-SKILLS.md)
+[Visual blueprint PDF](documents/Fravli-Blueprint.pdf) · [Product vision](documents/10-PRODUCT-VISION.md) · [Architecture](documents/02-ARCHITECTURE.md) · [Models and stack](documents/03-TECH-STACK.md) · [Evaluation](documents/06-EVALUATION.md) · [Local/GCP runbook](documents/07-OPERATIONS.md) · [Implementation plan](documents/04-IMPLEMENTATION-PLAN.md) · [Research and skills](documents/09-RESEARCH-AND-SKILLS.md)
 
 ## What we are building
 
@@ -20,38 +22,52 @@ Foxelli's brief calls for a minimal web application that reviews a video without
 | Audio | Abrupt cuts, level jumps, missing speech, inconsistent voice where evidence supports it | Additional |
 | Story | Opening hook, slow passages, ending/cliffhanger | Additional |
 
-Accounts, note editing and episode version management are out of scope. Interface polish is secondary to accurate findings. An empty issue list means **no verified findings under the recorded coverage**, not proof that the video is flawless.
+The first Foxelli delivery needs no signup. Mo’s expanded product direction adds a branded light/dark studio, a separate marketing site, and later accounts, a persistent library and creator coaching. AI editing and version management come later; evidence quality remains the first delivery priority. An empty issue list means **no verified findings under the recorded coverage**, not proof that the video is flawless.
 
 The brief assigns 40% to issues found, 25% to false positives, 15% to approach, 10% to timecodes, and 10% to cost/speed. Its reported roughly 20% baseline is Foxelli's result, not a benchmark we have reproduced. The three annotated example episodes have not been provided; their two unseen assessment episodes must remain unseen during development. The original brief is retained locally in ignored `source/`.
 
-## Architecture recommendation
+## Container architecture
 
-Use **Next.js + FastAPI + a separate Python worker + PostgreSQL**, packaged with Docker Compose. Use local persistent media storage first. Deploy the same stack to a dedicated GCP Compute Engine VM behind Caddy HTTPS. This keeps local and hosted behavior close while allowing long video-processing jobs to survive browser disconnects.
+Use ten persistent containers with meaningful service boundaries, running under **Docker Compose `fravli`** on Docker Desktop locally and a dedicated GCP Compute Engine VM after testing. No Kubernetes is required for the initial demo.
 
-```mermaid
-flowchart LR
-    U[Browser: upload and inspect] --> E[Caddy: same origin]
-    E --> W[Next.js UI]
-    E --> A[FastAPI]
-    A --> D[(PostgreSQL: jobs and findings)]
-    A --> S[(Media store)]
-    P[Python worker] --> D
-    P --> S
-    P --> F[FFmpeg and shot analysis]
-    F --> R[Evidence and review pipeline]
-    R --> M[Model adapters]
-    M --> C[Configured cloud providers]
-    M --> L[Configured local inference]
-    R --> V[Verify and timestamp findings]
-    V --> D
-    A --> U
-```
+![Fravli proposed container architecture with illustrated service icons](documents/assets/fravli-architecture.png)
 
-The worker claims jobs from PostgreSQL using leases and writes stage checkpoints. No LLM runs inside an upload request. The browser polls durable job status and can reconnect. The same APIs serve local and hosted users.
+This illustrated inventory shows deployment boundaries; the [architecture contract](documents/02-ARCHITECTURE.md) specifies actual calls, data ownership and recovery. Only the gateway exposes a normal host entry point. The diagram's domain is an example, not a live URL.
 
-Cloud Run is a documented growth option: API/UI services, Cloud Run Jobs for analysis, Cloud Storage for media and Cloud SQL for state. It requires different dispatch and storage adapters; it is not a drop-in place to run the full Compose stack. See [deployment choices](documents/07-OPERATIONS.md#gcp-deployment).
+| Container | Owns |
+|---|---|
+| `gateway` | Caddy routing and hosted HTTPS |
+| `marketing` | Public Next.js website at `/` |
+| `studio` | Next.js video-review application at `/studio/*` |
+| `api` | FastAPI uploads, user/session access and product records |
+| `orchestrator` | Durable stage jobs, leases, checkpoints and spend reservations |
+| `media-worker` | FFmpeg probing, source-aligned frames, clips, crops and playback proxies |
+| `review-worker` | Evidence comparisons, candidate review, verification and findings |
+| `ai-gateway` | Capability-aware provider adapters and usage accounting |
+| `media-store` | Private streamed objects, authorized internal access and Range reads |
+| `db` | PostgreSQL; separately owned product/workflow schemas and roles |
+
+Evaluation and migrations run as on-demand containers. Ollama or another local inference server is optional and separately sized. Database/media volumes are persistent data, not extra running services. Workers communicate with the orchestrator rather than receiving database credentials; only the media store mounts the durable media volume. Provider secrets belong in the AI gateway.
+
+The browser uploads through the API. Durable commands reach the orchestrator, media workers prepare evidence, and review workers ask the AI gateway to inspect it. Findings return through the API; selecting one seeks the source-aligned player. Leases, fenced writes, transactional outboxes and idempotent completion handle service restarts. Network isolation, authenticated internal calls and scoped media capabilities protect service boundaries.
+
+This split adds operational work: contracts, health checks, internal authentication and cross-service recovery must be tested. One shared PostgreSQL server with owned schemas is sufficient initially; each service does not need its own database server. The custom filesystem-backed media service must pass upload, Range, deletion and backup tests before release.
+
+Cloud Run remains a future option, requiring dispatch/storage changes; it is not the initial deployment target. See the [runbook](documents/07-OPERATIONS.md#gcp-deployment).
+
+## Studio and brand direction
+
+![Fravli light-first studio concept with video timeline and findings inspector](documents/assets/fravli-studio-concept.png)
+
+**Concept with illustrative data, not a runtime screenshot.** White surfaces, near-black typography and restrained mint accents frame a collapsible sidebar, portrait/landscape player, timeline and right-hand findings inspector. Dark mode, keyboard access and responsive layouts are implementation requirements. Paired evidence and precise source times make recommendations inspectable. Logo and UI concepts still need production vector assets and interaction validation.
+
+Findings describe supported defects; a later **Coaching** tab offers subjective hook, pacing and ending advice without presenting it as measured accuracy. Accounts and persistent library belong to the expanded creator product. Marketing has its own container and release responsibility, while sharing brand tokens with the studio. The [design system](documents/08-DESIGN-SYSTEM.md) and [product vision](documents/10-PRODUCT-VISION.md) define states and scope. Image-generation [prompts](documents/assets/PROMPTS.md) are retained for iteration.
 
 ## How Fravli examines a video
+
+![Illustrated review workflow](documents/assets/fravli-review-flow.png)
+
+The main arrows show logical stage order. Workers claim stages from the orchestrator; the [sequence contract](documents/02-ARCHITECTURE.md#request-and-processing-lifecycle) specifies actual service calls.
 
 1. **Map the evidence.** Validate and probe the video, preserve presentation timestamps, detect shot boundaries, extract representative frames and synchronized audio. Keep original-resolution evidence.
 2. **Understand the episode.** Create a provisional episode-local cast and scene map from the footage itself. Record uncertainty rather than forcing every person into a fixed identity.
@@ -82,7 +98,7 @@ Choose models through server-side **review profiles**, not hardcoded model IDs. 
 
 **These instructions become executable at M1.** The listed Compose/configuration files do not exist yet. M1 acceptance requires testing these exact steps from a fresh checkout on a supported machine.
 
-Prerequisites: Git, Docker Engine/Desktop with Compose v2, and either a configured provider key or a reachable local model server. Start by measuring a CPU host with 4 cores, 8 GB allocated RAM and 20 GB free disk for the app/media; this is a provisional sizing target, excludes model weights, and is not a verified minimum.
+Prerequisites: Git, Docker Engine/Desktop with Compose v2, and either a configured provider key or a reachable local model server. Start by measuring a CPU host with 4 cores, 12–16 GB allocated RAM and 30 GB free disk for the app/media; this is a provisional sizing target, excludes model weights, and is not a verified minimum.
 
 ```bash
 # Clone works today; the remaining files/commands are planned.
@@ -91,20 +107,21 @@ cd fravli
 cp .env.example .env
 cp config/review-profiles.example.yaml config/review-profiles.local.yaml
 # Configure the selected provider/model, keys, and review budget locally.
-docker compose -p fravli up -d --build db
+docker compose -p fravli up -d --build db media-store
+docker compose -p fravli exec -T db pg_isready -U fravli
 docker compose -p fravli run --rm migrate
-docker compose -p fravli up -d --build gateway web api worker
+docker compose -p fravli up -d --build orchestrator ai-gateway media-worker review-worker api marketing studio gateway
 docker compose -p fravli ps
 curl --fail http://localhost:18730/api/health/ready
 ```
 
-Planned entry point: **http://localhost:18730**. Upload an MP4/MOV/WebM within the displayed limits, choose a configured profile if several are available, start the review, then select a finding to seek the video. Browser codec differences are handled by a playback proxy while source timestamps remain authoritative.
+Planned marketing entry point: **http://localhost:18730**; studio upload: **http://localhost:18730/studio/new**. Upload an MP4/MOV/WebM within the displayed limits, choose a configured profile if several are available, start the review, then select a finding to seek the video. Browser codec differences are handled by a playback proxy while source timestamps remain authoritative.
 
 A proposed `demo` profile provides clearly labelled fixture results without an API key. It is for setup/UI verification only and must not be presented as AI output or counted in accuracy measurements. The hosted submission must default to a live profile.
 
 ```bash
 # Planned operational commands; stop only this project.
-docker compose -p fravli logs --tail=100 api worker
+docker compose -p fravli logs --tail=100 api orchestrator media-worker review-worker ai-gateway
 docker compose -p fravli stop
 ```
 
@@ -114,7 +131,7 @@ For fully local inference, point the profile to the operator-controlled local en
 
 Foxelli opens the eventual HTTPS link, uploads an episode and inspects results in the browser. They need neither GCP credentials nor local Docker. The demo operator configures the providers and pays the inference costs; no provider key is sent to browser JavaScript.
 
-Deploy an immutable `linux/amd64` release from Artifact Registry to a dedicated VM with a persistent data disk, a restricted service account, Caddy, backups and application-enforced job/spend limits. Start with one active review. Choose the GCP project, region, VM size, domain and retention window before provisioning. No existing client infrastructure is assumed available.
+Validate local platform builds and the release on AMD64, then deploy the tested immutable `linux/amd64` release from Artifact Registry to a dedicated VM with a persistent data disk, a restricted service account, Caddy, backups and application-enforced job/spend limits. Start with one active review. Choose the GCP project, region, VM size, domain and retention window before provisioning. No existing client infrastructure is assumed available.
 
 The runbook covers service accounts, TLS, migrations, smoke checks, rollback and cleanup. A separate GPU inference host is an option if self-hosted model performance justifies its cost. “The app is on GCP” does not mean its model must be hosted by Google.
 
@@ -134,17 +151,21 @@ No accuracy figures can be supplied until real annotated samples arrive. Functio
 | Milestone | Deliverable | Acceptance evidence |
 |---|---|---|
 | M0: design and evaluation contract | Accepted architecture, sample manifest, matching protocol, provider experiment plan | Decisions recorded; no invented metrics |
-| M1: runnable vertical slice | Upload, durable worker, playback, baseline review, one cloud profile and fixture mode | Fresh-clone setup, restart recovery and player-seek tests |
+| M1: runnable vertical slice + marketing track | Ten containers, branded studio, marketing CTA, upload, durable stages, playback, live baseline and fixture mode | Fresh-clone setup, service contracts, restart recovery and player-seek tests |
 | M2: review quality and portability | Comparisons, detail/temporal checks, verification, local profile, benchmark report | Real ablations, coverage checks and model contract tests |
 | M3: hosted handoff | GCP release, reproducible README and one-page submission write-up | External fresh-upload smoke test, cost limits and rollback verification |
+| M4: creator workspace | Accounts, persistent library, settings and calibrated coaching | Ownership migration, isolation, access and human-rubric tests |
+| M5: assisted editing research | Previewable, reversible edits on derived versions | Accepted edit scope, timing integrity, provenance and cost evidence |
 
-The brief's three-day timebox remains a constraint. Target M0/M1 on day one, core M2 on day two and M3 on day three, conditional on sample/access availability and manual review. Freeze optional providers, scorecards and managed-cloud migration first if time is tight. Read [the plan](documents/04-IMPLEMENTATION-PLAN.md) for gates and the change checklist.
+The brief's three-day timebox remains a constraint, but ten service boundaries and the expanded product are more work than the original minimal app. Treat a three-day submission as a conditional target for the Foxelli slice, not a promise for the entire roadmap. Keep accounts, coaching and AI editing outside that slice; re-estimate after M1 and sample arrival. Read [the plan](documents/04-IMPLEMENTATION-PLAN.md) for gates and the change checklist.
 
-Mo selected a dedicated GCP VM; the project will be chosen later. The next architecture checkpoint should settle model/profile access, cost and latency limits, sample availability, and retention/access settings. At each checkpoint, update [DECISIONS.md](documents/DECISIONS.md) and [PROGRESS.md](documents/PROGRESS.md), then revise the affected architecture, evaluation and run instructions. Implementation is a separate phase; no build milestone is approved by this document.
+Mo selected a dedicated GCP VM; the project will be chosen later. The next architecture checkpoint should settle model/profile access, cost and latency limits, sample availability, and retention/access settings. At each checkpoint, update [DECISIONS.md](documents/DECISIONS.md) and [PROGRESS.md](documents/PROGRESS.md), then revise the affected architecture, evaluation and run instructions. This pass completes design updates; no build milestone is approved by this document. The [four-agent implementation plan](documents/04-IMPLEMENTATION-PLAN.md#agent-team-and-ownership) assigns a master/integration agent, product builder, marketing builder and independent reviewer. The master follows the nine-step rhythm and stops at the manual-test handoff for Mo’s approval before closing a milestone.
 
 ## Repository and reusable skill
 
 Current content is documentation plus the reusable [AI video app research-and-design skill](.agents/skills/ai-video-app-design/SKILL.md). The [proposed source layout](documents/02-ARCHITECTURE.md#source-layout) is an implementation target, not an inventory of existing code.
+
+The visual PDF can be regenerated with `python3 documents/build_blueprint_pdf.py` after installing `reportlab`; this is a documentation utility, not the app. Its narrative is a curated summary: update it alongside the README/contracts and visually inspect the rendered PDF when architecture changes.
 
 On this workspace the skill is installed as `$ai-video-app-design`. It can research an architecture, compare evidence, maintain decisions and prepare an implementation handoff without silently turning a design task into a deployment. Other contributors can copy its folder to their agent's supported skills directory; the skill is not required to run the eventual app.
 

@@ -6,16 +6,22 @@ Status: proposed. A dedicated GCP VM is Mo's selected deployment direction; prov
 
 | Layer | Recommendation | Reason / boundary |
 |---|---|---|
-| UI | Next.js App Router, TypeScript, Tailwind, native video player | Small familiar interface; no timeline editor needed |
-| API | FastAPI, Pydantic, SQLAlchemy, Alembic | Typed contracts, streaming uploads, controlled migrations |
-| Jobs | Separate Python worker, PostgreSQL leases | Durable processing without an extra queue service at demo scale |
-| Media | FFmpeg/ffprobe, PySceneDetect, deterministic crop code | Source evidence and timing under our control |
-| Inference | Thin provider adapters with typed capability contracts | SDK differences stay outside the review workflow |
-| Storage | Filesystem adapter, private persistent volume | Small single-host demo; GCS adapter is a later extension |
-| Deployment | Docker Compose, Caddy, GCP Compute Engine, Artifact Registry | Similar local and cloud service graph |
-| Verification | pytest, adapter contracts, browser E2E, private evaluation CLI | Separate software correctness from editorial accuracy |
+| Public site + studio | Two Next.js App Router / TypeScript apps, Tailwind and shared design tokens | Independently containerized marketing and product UI; studio uses a seekable review timeline, not an editing engine |
+| Product API | FastAPI, Pydantic, SQLAlchemy, Alembic | Owns access, assets and published results |
+| Orchestration | Separate FastAPI service with PostgreSQL leased stages and outbox delivery | Durable scheduling/cancellation/budgets; workers use internal contracts |
+| Media worker | Python, FFmpeg/ffprobe, PySceneDetect, deterministic crop code | Owns decoding and original-time evidence; independently bounded CPU/RAM |
+| Review worker | Python evidence pipeline and typed review tasks | Owns comparisons/verification; asks media worker for additional evidence |
+| AI gateway | Separate FastAPI service with thin provider adapters | SDKs, provider secrets, capabilities, schemas and usage stay outside workers |
+| Metadata | One PostgreSQL container, product/workflow schemas and separate roles | Explicit ownership without an unnecessary database server per module |
+| Media store | Private HTTP service over persistent filesystem storage | Sole owner of media volume; tested streaming, Range, hashing and deletion; future GCS backend |
+| Deployment | Docker Compose, Caddy, GCP Compute Engine, Artifact Registry | Same service graph locally/cloud; environment-specific resource/secrets configuration |
+| Evaluation | On-demand `evals` container, pytest, contracts and browser E2E | Separate software correctness from editorial accuracy |
 
-Use lockfiles and pin tested container/SDK/model versions during M1. Do not pick versions by copying historical project templates. Redis, Celery, Kubernetes, vector databases, multi-agent frameworks and hosted observability are not initial dependencies. Revisit only when measured workload or a concrete feature requires them.
+The [architecture service table](02-ARCHITECTURE.md#boundaries-and-containers) is authoritative: ten persistent containers, plus on-demand `migrate` and `evals`; local inference is optional. Not every feature needs a service: login is initially an API responsibility, and timeline/inspector are studio components. A service must have its own runtime responsibility and testable interface.
+
+Use lockfiles and pin tested container/SDK/model versions during M1. Do not pick versions by copying historical project templates. Redis, Celery, Kubernetes, vector databases and multi-agent runtime frameworks are not initial dependencies. PostgreSQL provides the durable queue within the orchestrator. The separate build agents in the implementation process are people-facing development roles, not additional production containers.
+
+Separate services add contract tests, outbox/reconciliation work, network failure modes and idle memory. This is the chosen modular product direction, not a promise that it fits Foxelli's original three-day effort or a $15/month VM. Measure the first full graph before committing resource/cost targets. Pin a shared contracts version across the first release; independent deployment is allowed only when compatibility tests pass.
 
 ## Recommended first model profile
 
@@ -31,7 +37,7 @@ Later alternatives: OpenAI and Anthropic vision for frame/crop inspection, Ollam
 
 ## Adapter contract
 
-A provider exposes:
+Inside `ai-gateway`, a provider adapter exposes:
 
 - `capabilities()` with accepted image/video/audio input, multiple-image behavior, maximum input size, structured-output mode, streaming and cancellation support.
 - `preflight(profile)` with configured model existence/access, endpoint reachability, harmless sample modality test and schema validation. Paid calls are explicitly budgeted.
@@ -81,7 +87,7 @@ Source: [official pricing](https://ai.google.dev/gemini-api/docs/pricing). Refre
 
 Illustrative workload only: 100k Flash input + 8k output, plus 30k Pro input + 2k output, would cost about $0.189 at the first/third rows before retries, caching/storage, extra tools, taxes and infrastructure. Actual video tokenization, evidence reuse and candidate count must be measured; this is not a per-video quote.
 
-Before each call, atomically reserve a conservative estimated upper bound from the job/deployment budget, including output/thinking limits. Settle against actual usage when available; retain reservations for uncertain timeout charges until reconciled. Stop admitting calls when the reservation would exceed the cap. Exact provider billing can differ; call this an application limit, not a guaranteed invoice ceiling. An unpriced model requires an operator-entered rate or a conservative call/token cap, not an assumed zero cost.
+Before each call, `ai-gateway` asks the orchestrator to atomically reserve a conservative estimated upper bound from the job/deployment budget, including output/thinking limits. Settle against actual usage when available; retain reservations for uncertain timeout charges until reconciled. Stop admitting calls when the reservation would exceed the cap. Exact provider billing can differ; call this an application limit, not a guaranteed invoice ceiling. An unpriced model requires an operator-entered rate or a conservative call/token cap, not an assumed zero cost.
 
 ## 🔌 Connections needed
 

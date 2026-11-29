@@ -7,11 +7,30 @@ Status: design work authorized; application implementation has not started. Mo s
 | Milestone | Scope | Gate / evidence |
 |---|---|---|
 | M0 | Finalize product boundaries, model/profile contract, queue/storage design and evaluation rules; obtain sample manifest | Record design acceptance and real missing inputs; no fabricated baseline |
-| M1 | Repo scaffold, locked dependencies, Compose, migrations, private uploads, worker leases, playback/proxy, fixture mode, Gemini baseline and minimal UI | Clean-clone run, real review if credentials/media available, failure recovery, browser seek |
+| M1 | Ten-service Compose scaffold, contracts/migrations, private uploads, leased media/review stages, AI gateway, playback/proxy, fixture/live baseline, light/dark studio shell and independent marketing track | Clean-clone run, real review if credentials/media available, per-service failure recovery, routing/static assets and browser seek |
 | M2 | Shot/character comparisons, detail crops, recurring scenes, temporal/audio inspection, verification, dedup and local image profile | Baseline/ablation counts, false-positive adjudication, capability rejection and cost controls |
 | M3 | AMD64 release, dedicated GCP VM runbook/scripts, restricted credentials, backup/rollback, final evaluator report and one-page write-up | External live upload/review/seek; cold restart; rollback/restore evidence; manual approval |
+| M4 | Requested creator accounts/signup, persistent library, account/theme settings and optional hook/pacing coaching | Auth/session ownership transition, isolation, account recovery and calibrated human rubric; Foxelli guest flow still usable |
+| M5 | Research and scope assisted editing; implement only accepted reversible edit types | Preserve original, preview derived version, time mapping, provenance, undo and bounded spend; no unsupported repair claims |
 
-The three-day target is conditional: day one M0/M1, day two core M2, day three M3. Missing samples prevent meaningful accuracy tuning, though deterministic ingestion and UI work can proceed after implementation scope is accepted. Manual gates consume calendar time. Expand the schedule if core accuracy cannot be measured honestly; do not hide the gap with UI polish.
+The original three-day target is conditional and applies to the Foxelli submission slice, not this expanded roadmap. Ten runtime services require more contract and recovery work than the former single-worker design. Re-estimate after M1 and the arrival of real sample files; do not promise the full product in three days. Missing samples prevent meaningful accuracy tuning, though deterministic ingestion and UI work can proceed. Manual gates consume calendar time. Do not hide accuracy gaps with UI polish.
+
+## Agent team and ownership
+
+The requested implementation team has four roles. This design pass used architecture and product-design delegates; it did not start application builds. Once implementation begins, the master owns integration and the rhythm. Use one active milestone with a parallel marketing track, not four unrelated product plans.
+
+| Role | Owns | Outputs and boundaries |
+|---|---|---|
+| Master / integration | Scope, contracts, dependency order, shared tokens, Compose/release integration, progress and handoff | Assigns disjoint paths or isolated worktrees, integrates changes, runs steps 1–9; records acceptance without self-approving |
+| Product build | `apps/studio`, service implementation and domain tests within assigned milestone | Implements the upload-to-result vertical slice, service contracts and evidence pipeline; coordinates shared schema changes with master |
+| Marketing build | `apps/marketing`, marketing-specific assets/content/tests | Builds public site independently, shares approved logo/tokens, links to `/studio/new`; no unsupported performance claims or separate backend/database |
+| Review / test | Independent review reports and agreed integration/E2E/eval harness paths | Checks correctness, recovery, privacy, observability, performance and UI behavior; supplies findings and reproducible evidence, not automatic approval |
+
+The master publishes API schemas, routes, service names and design tokens before concurrent coding. The product builder owns service internals; master owns Compose/infra so two agents do not overwrite the same configuration. Reviewer changes to builder-owned files are coordinated. Before merging each contribution: inspect its diff, reconcile contracts and run the relevant checks. Reuse roles for specialist reviews sequentially when the concurrency limit prevents extra agents.
+
+M1 order: (1) freeze service/API/media contracts and folder ownership; (2) scaffold all services with honest health states and no simulated AI labelled as real; (3) integrate upload, media preparation, fixture playback and durable job recovery; (4) connect one live profile and findings-to-seek path; (5) integrate marketing, theme and responsive shell; (6) independently review and test; (7) hand Mo the exact manual-test flow. Build one complete thin path before adding more review prompts.
+
+The canonical nine-step rhythm is summarized in [05-MILESTONE-RHYTHM.md](05-MILESTONE-RHYTHM.md). Steps 1–6 run autonomously for the active scope. Step 7 is a concrete manual-test handoff; step 8 is Mo's explicit approval; only then close/tag at step 9. Marketing can receive iterative feedback without falsely closing a product milestone. No email or external message is part of the default rhythm; send one only when explicitly instructed.
 
 Keep optional scorecards, VBench execution, additional provider integrations, local audiovisual models, advanced identity embeddings, GCS primary storage and Cloud Run migration out of the critical path. M2 local image support can report partial coverage; only a validated full profile should be offered as the scored hosted default. Lip-sync is a core requirement and any remaining gap must be explicit.
 
@@ -19,8 +38,10 @@ Keep optional scorecards, VBench execution, additional provider integrations, lo
 
 - Pure logic: source/clip/proxy time conversion, category/severity validation, dedup, one-to-one matching, budget arithmetic.
 - Integration: real FFmpeg decoding, short/VFR/rotated/no-audio clips, lease expiry and stale-writer fencing, atomic stage artifacts, interrupted upload cleanup, cross-session access denial.
+- Service contracts: orchestrator outbox replay, stage claim/heartbeat/completion, media capability scope and Range reads, budget reservation/reconciliation, independent service restarts and timeout/deletion races.
 - Adapter contracts: valid/invalid credentials, unsupported modalities, malformed output, 429/timeouts, usage accounting and endpoint validation.
 - Browser E2E: upload -> progress -> findings -> seek; refresh during review; invalid upload; partial/failure states; no credential leak.
+- Product/marketing: route and static-asset separation, both themes, keyboard navigation, narrow-screen review, portrait/landscape fit and no marketing failure blocking studio routes.
 - Live evaluation: annotated episodes, negative controls, matched baseline/ablation, human adjudication, latency/cost and coverage report. Mocks do not satisfy this gate.
 - Deployment: built-image import, migrations, health/heartbeat, private media, real external review, restart and rollback/restore checks.
 
@@ -34,6 +55,9 @@ Keep optional scorecards, VBench execution, additional provider integrations, lo
 | Example assets arrive | Private manifest, eval plan, PROGRESS | File/label hashes and split assignment |
 | Retention/access change | Architecture, operations, DECISIONS D05 | Explicit policy and isolation/deletion tests |
 | Queue/storage design change | Architecture, operations, DECISIONS D06 | Recovery/load results and migration plan |
+| Service or route boundary | README diagram/PDF, architecture, stack, runbook, D11 and future Compose/contracts | Cross-service compatibility, credential scope and recovery evidence |
+| Brand or studio interaction | Design system, concepts/prompts, marketing/studio tokens and PDF | Mo's visual feedback plus actual accessibility/browser checks |
+| Expanded feature phase | Product spec/vision, milestones and D13 | Accepted behavior, identity model or editing requirements |
 | Local model selected | Stack, runbook, coverage table | RAM/VRAM measurements and supported modalities |
 | Milestone implemented | README status/commands, PROGRESS, milestone handoff | Current tests and actual runnable files |
 | Deployment completed | README live link, operations and PROGRESS | Fresh upload from external browser and release digest |

@@ -29,6 +29,16 @@ Created the portable `ai-video-app-design` skill and installed pinned `webapp-te
 
 All application commands are explicitly planned. No app code, Compose runtime, deployment or real benchmark exists. Samples are still missing. Next: review/accept remaining design choices, connect the sample and inference inputs, then start M1 under the milestone rhythm. Validation completed: custom skill validator passed; 16 Markdown files and 34 relative links checked; three JSON/YAML examples parsed; all three architecture diagrams passed Mermaid parsing; original PDF bytes unchanged; confidential media, credentials and local continuity files remain ignored. No application or live-model tests were run because the implementation does not exist.
 
+## 2026-11-29: container architecture and visual product direction
+
+Mo requested separate container responsibilities, a public marketing container, illustrated architecture, logo/studio design and a four-role implementation team. Revised the proposal to ten persistent services: gateway, marketing, studio, API, orchestrator, media worker, review worker, AI gateway, private media store and PostgreSQL. Evaluation/migrations remain on-demand; local inference is optional. Local Docker Desktop and dedicated GCP VM now share this service topology, with separate environment data/secrets and platform-specific release verification.
+
+Added requested light/dark studio direction, collapsible sidebar, portrait/landscape canvas, timeline and evidence inspector. Preserved Foxelli's guest upload/review/seek slice. Accounts/library/coaching are requested expansion; AI editing is later. Recorded master, product, marketing and independent reviewer responsibilities under the existing nine-step milestone rhythm; no application build started.
+
+Generated four project assets with the built-in image tool: logo concept, studio concept, container inventory and logical review flow. Saved prompts and created a six-page visual blueprint PDF with its regeneration utility. Visuals are design concepts with illustrative data, not working screenshots or accuracy evidence. Used architecture/product delegates and an independent design reviewer. Fixed all four review findings: partial coverage semantics, database readiness before migrations, evaluation through production services, and durable provider-resource cleanup including crash gaps.
+
+Validation: 18 Markdown files, 60 local links, three JSON/YAML examples, two Mermaid diagrams and the reusable skill validator passed. All six PDF pages rendered and were visually inspected; four image assets were inspected. Original source PDF remains byte-identical and ignored; credentials, media and continuity remain excluded. Runtime, live video-review model and deployment tests do not apply yet. Next: use Mo's visual/architecture feedback for the implementation handoff, then run M1 under the agreed rhythm; actual accuracy awaits the missing sample set.
+
 ## 🔌 Connections needed
 
 | Item | Why pending | Input needed | Test enabled |

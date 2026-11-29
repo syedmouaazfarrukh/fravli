@@ -10,16 +10,22 @@ Updated 2026-11-29. Only explicit user choices are marked accepted. Implementati
 | D03 | $0.50/review target, $2 admission ceiling, $30 initial experiment allowance | Proposed; spending not authorized by this table | Measure media usage/retries, then agree thresholds |
 | D04 | Explicit staged pipeline, paired comparisons, crops and verification | Proposed | Ablate each addition against reproduced baseline |
 | D05 | Anonymous session access, seven-day media retention; optional shared demo gate | Proposed | Confirm reviewer workflow and deletion/backup policies |
-| D06 | PostgreSQL leased jobs + filesystem storage; one active review | Proposed | Restart, stale-writer and storage-pressure tests |
+| D06 | Orchestrator-owned PostgreSQL leased stages; private filesystem-backed media-store; one active review | Proposed | Restart, stale-writer and storage-pressure tests |
 | D07 | Cloud Run/GCS/Cloud SQL migration only after a demonstrated need | Proposed future direction | Concurrent demand/operations evidence |
 | D08 | Episode issue report separate from reviewer benchmark; no universal quality score | Recommended | Gold annotation matching and optional future rubric |
 | D09 | Ship one cloud profile, then one local image profile with explicit coverage | Proposed | Modality tests and hardware benchmark |
+| D11 | Separate container responsibilities; marketing separate from studio; Docker Desktop then GCP | Direction accepted by Mo, 2026-11-29; exact ten-service contract proposed | Test network contracts, independent restarts, resource use and private storage |
+| D12 | Light-first studio, dark setting, collapsible sidebar, video/timeline and right inspector; new logo | Direction accepted by Mo; visual assets are concepts | Review interaction and brand direction; verify accessibility in code |
+| D13 | Creator accounts/library/coaching after Foxelli slice; AI editing later | Features requested by Mo; phasing recommended | Preserve submission scope, then define identity migration and human rubric |
+| D14 | Master, product, marketing and review agents following milestone rhythm | Team direction requested by Mo; work partition proposed | Concrete file ownership, reviewer independence and manual handoff evidence |
 | D10 | Research/design skill remains separate from app runtime and deployment | Implemented as documentation skill; no app built | Skill validation, update checklist and source provenance |
+
+The original single-worker layout is superseded by D11. D06 retains leased jobs and filesystem storage but moves ownership behind explicit service APIs. This is a design revision, not a deployed migration.
 
 ## Assumptions to revisit
 
 - Episodes are normally 1–2 minutes, but sample encodings/sizes are unknown; initial upload caps are provisional.
-- No user account, note-editing or version-management product is needed.
+- Foxelli submission needs no account. Mo requested accounts/library for the broader product; AI editing and versioning remain later phases.
 - Foxelli will supply three annotated examples; no accuracy claim exists while these are missing.
 - Provider support, price and model availability are checked documentation evidence, not proof of access in Mo's account.
 - The original PDF states three days; the email's precise deadline remains unconfirmed because its attachment-message date was omitted.

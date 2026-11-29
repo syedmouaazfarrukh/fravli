@@ -99,6 +99,8 @@ docker compose -p fravli run --rm evals score --run /data/runs/RUN_ID --labels /
 
 The `evals` service is tooling-only and uses a read-only dataset mount plus a private output mount. It must not be exposed through public production endpoints. Raw reports stay ignored; publish only an approved aggregate report.
 
+`evals run` submits media and review requests through the same product API -> orchestrator -> media/review workers -> AI gateway path used by the studio, in an isolated evaluation deployment or evaluation-owned session. It never imports an alternate in-process review implementation, bypasses cost admission or writes service schemas directly. Record actual pipeline queue and stage timings. Inference submissions contain media and the frozen profile only; gold annotations are read only by `evals score`. Separate run-time manifests from labels and do not mount labels into production review services. Scoring may run offline after immutable predictions are saved. Fixture outputs and replayed calls remain explicitly excluded from live model metrics.
+
 ## Acceptance and reporting
 
 Before M2 freeze, agree a minimum recall improvement and tolerable incorrect/duplicate rate using the first sample labels. Current goals are directional: improve on our reproduced baseline, reduce unsupported notes, and localize findings accurately. No numeric pass threshold is yet approved. Proposed performance target: a two-minute episode reviewed within five processing minutes, with a configurable per-review spend ceiling; validate feasibility before promising it.

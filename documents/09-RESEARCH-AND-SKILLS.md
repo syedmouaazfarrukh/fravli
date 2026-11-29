@@ -14,6 +14,7 @@ Prioritize maintainer provenance, relevance to the actual stack, inspectable ins
 | Bundled PDF skill | Already available; used for source brief | Read/extract and visually inspect the two-page brief; confidential source stays local |
 | Bundled Skill Creator/Installer | Used for this task | Create/validate the reusable skill; install selected upstream helpers |
 | Bundled OpenAI Docs | Used for provider research | Official vision API capability checks; does not make OpenAI mandatory |
+| Bundled Imagegen | Used for requested visual design | Built-in tool generated logo, studio concept and illustrated architecture; prompts retained in `documents/assets/PROMPTS.md`; no app state implied |
 | Existing local `gcp-deploy` skill | Reviewed; not executed or copied wholesale | Useful VM/Compose/Caddy pattern, but historical pricing, token-in-URL examples and global prune suggestions are unsuitable defaults |
 | [Google Cloud Run skill](https://github.com/GoogleCloudPlatform/cloud-run-mcp/tree/7fec3954ca060b3491f6262b9e9bc15333d7f15e/skills/cloud-run) | Reviewed; not installed | Official CLI-oriented guidance, relevant only if the managed-cloud path is later selected |
 
@@ -38,6 +39,9 @@ The custom skill source is `.agents/skills/ai-video-app-design/`; this workstati
 | [WhisperX](https://github.com/m-bain/whisperX) | Optional local aligned transcription/diarization candidate; heavy dependencies and model access need separate assessment; not a lip-sync detector |
 | [VBench](https://github.com/Vchitect/VBench) | Secondary video-quality dimensions; no substitute for timecoded strategist-note matching |
 | [Docker production Compose](https://docs.docker.com/compose/how-tos/production/) | Share service architecture, make production configuration explicit |
+| [Compose networking](https://docs.docker.com/compose/how-tos/networking/) | Service DNS and explicit private networks; reviewed again for the container revision |
+| [Docker multi-platform builds](https://docs.docker.com/build/building/multi-platform/) | ARM64 local and AMD64 release artifacts need platform-specific verification |
+| [Next.js basePath](https://nextjs.org/docs/app/api-reference/config/next-config-js/basePath) | `/studio` is a build-time prefix; retain it through gateway routing and asset links |
 | [Compute Engine containers](https://docs.cloud.google.com/compute/docs/containers) | Avoid the deprecated container-startup agent; use maintained OS startup tooling |
 | [Artifact Registry](https://docs.cloud.google.com/artifact-registry/docs/docker/pushing-and-pulling) | Store/retrieve released image digests with scoped permissions |
 | [Secret Manager](https://docs.cloud.google.com/secret-manager/docs/best-practices) | Least privilege and platform credentials rather than embedded keys |
@@ -50,7 +54,7 @@ The FFmpeg documentation was inspected during the initial approach session; a la
 
 ## Deliberate limitations
 
-No paid inference, synthetic accuracy results, cloud provisioning, model-weight downloads or customer-data publication occurred. Three sample episodes remain absent. Current model documentation can change; model IDs and prices are recommendations, not promises of account availability. The original email deadline is not reconstructed as a confirmed date.
+No video-review inference, synthetic accuracy results, cloud provisioning, model-weight downloads or customer-data publication occurred. Requested visual concepts were generated separately with the built-in image tool. Three sample episodes remain absent. Current model documentation can change; model IDs and prices are recommendations, not promises of account availability. The original email deadline is not reconstructed as a confirmed date.
 
 No scheduled updates were created. The decision register and implementation change checklist support progress reports during active work and future sessions.
 
