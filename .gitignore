@@ -10,6 +10,11 @@ __pycache__/
 .venv/
 node_modules/
 .next/
+*.tsbuildinfo
+.pytest_cache/
+.ruff_cache/
+test-results/
+playwright-report/
 .DS_Store
 
 # Local assistant continuity, not submission artifacts.

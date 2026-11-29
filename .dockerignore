@@ -1,0 +1,12 @@
+*
+!services/
+!services/**
+!migrations/
+!migrations/**
+!tools/
+!tools/evals/
+!tools/evals/**
+**/__pycache__
+**/.pytest_cache
+**/.env*
+**/*.local.yaml

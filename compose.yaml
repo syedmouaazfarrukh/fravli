@@ -1,0 +1,252 @@
+name: fravli
+
+x-logging: &bounded-logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-http-health: &http-health
+  test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=3)"]
+  interval: 15s
+  timeout: 5s
+  retries: 5
+  start_period: 15s
+
+x-python: &python
+  logging: *bounded-logs
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp:size=134217728,mode=1777
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  mem_limit: 384m
+  cpus: 1.0
+  healthcheck: *http-health
+
+x-profile-env: &profile-env
+  ENABLE_LIVE_AI: ${ENABLE_LIVE_AI:-false}
+  ENABLE_GEMINI: ${ENABLE_GEMINI:-false}
+  ENABLE_OLLAMA: ${ENABLE_OLLAMA:-false}
+  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+  OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+
+services:
+  db:
+    logging: *bounded-logs
+    image: postgres:17.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: fravli
+      POSTGRES_DB: fravli
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run python3 scripts/setup.py first}
+    volumes: [database:/var/lib/postgresql/data]
+    networks: [data]
+    mem_limit: 512m
+    cpus: 1.0
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U fravli -d fravli]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  migrate:
+    logging: *bounded-logs
+    build: {context: ., dockerfile: services/Dockerfile, target: migrate}
+    profiles: [tools]
+    restart: 'no'
+    environment:
+      ADMIN_DATABASE_URL: postgresql://fravli:${POSTGRES_PASSWORD}@db:5432/fravli
+      PRODUCT_DB_PASSWORD: ${PRODUCT_DB_PASSWORD:?Run setup.py}
+      WORKFLOW_DB_PASSWORD: ${WORKFLOW_DB_PASSWORD:?Run setup.py}
+    depends_on:
+      db: {condition: service_healthy}
+    networks: [data]
+    mem_limit: 256m
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+
+  evals:
+    logging: *bounded-logs
+    build: {context: ., dockerfile: services/Dockerfile, target: evals}
+    profiles: [tools]
+    restart: 'no'
+    volumes:
+      - ./data:/data:ro
+      - ./output/evals:/output
+    networks: [edge]
+    mem_limit: 384m
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+
+  media-store:
+    <<: *python
+    build: {context: ., dockerfile: services/Dockerfile, target: media-store}
+    environment:
+      MEDIA_ROOT: /data/media
+      MEDIA_SIGNING_KEY: ${MEDIA_SIGNING_KEY:?Run setup.py}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-300}
+    volumes: [media:/data/media]
+    networks: [media]
+
+  orchestrator:
+    <<: *python
+    build: {context: ., dockerfile: services/Dockerfile, target: orchestrator}
+    environment:
+      DATABASE_URL: postgresql://fravli_workflow:${WORKFLOW_DB_PASSWORD}@db:5432/fravli
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?Run setup.py}
+      INTERNAL_ORCHESTRATOR_TOKEN: ${INTERNAL_ORCHESTRATOR_TOKEN:?Run setup.py}
+      MEDIA_SIGNING_KEY: ${MEDIA_SIGNING_KEY:?Run setup.py}
+      LEASE_SECONDS: ${LEASE_SECONDS:-90}
+      REVIEW_BUDGET_USD: ${REVIEW_BUDGET_USD:-2}
+      DAILY_BUDGET_USD: ${DAILY_BUDGET_USD:-10}
+    depends_on:
+      db: {condition: service_healthy}
+      media-store: {condition: service_healthy}
+    networks: [control, data, media]
+
+  api:
+    <<: *python
+    build: {context: ., dockerfile: services/Dockerfile, target: api}
+    environment:
+      <<: *profile-env
+      DATABASE_URL: postgresql://fravli_api:${PRODUCT_DB_PASSWORD}@db:5432/fravli
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:18730}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?Run setup.py}
+      INTERNAL_ORCHESTRATOR_TOKEN: ${INTERNAL_ORCHESTRATOR_TOKEN:?Run setup.py}
+      MEDIA_SIGNING_KEY: ${MEDIA_SIGNING_KEY:?Run setup.py}
+      RETENTION_DAYS: ${RETENTION_DAYS:-7}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-300}
+      MAX_DURATION_SECONDS: ${MAX_DURATION_SECONDS:-180}
+    depends_on:
+      db: {condition: service_healthy}
+      media-store: {condition: service_healthy}
+    networks: [edge, control, data, media]
+    # Starlette spools uploads larger than 1MB to /tmp; cap all uploads upstream.
+    tmpfs: ["/tmp:size=402653184,mode=1777"]
+    mem_limit: 512m
+
+  media-worker:
+    <<: *python
+    build: {context: ., dockerfile: services/Dockerfile, target: media-worker}
+    environment:
+      INTERNAL_ORCHESTRATOR_TOKEN: ${INTERNAL_ORCHESTRATOR_TOKEN:?Run setup.py}
+      MAX_DURATION_SECONDS: ${MAX_DURATION_SECONDS:-180}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-300}
+    depends_on:
+      orchestrator: {condition: service_healthy}
+      media-store: {condition: service_healthy}
+    networks: [control, media]
+    mem_limit: 2048m
+    cpus: 2.0
+    tmpfs: ["/tmp:size=1073741824,mode=1777"]
+    healthcheck:
+      test: [CMD, python, -m, fravli.worker_health]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  review-worker:
+    <<: *python
+    build: {context: ., dockerfile: services/Dockerfile, target: review-worker}
+    environment:
+      INTERNAL_ORCHESTRATOR_TOKEN: ${INTERNAL_ORCHESTRATOR_TOKEN:?Run setup.py}
+      INTERNAL_AI_TOKEN: ${INTERNAL_AI_TOKEN:?Run setup.py}
+    depends_on:
+      orchestrator: {condition: service_healthy}
+      ai-gateway: {condition: service_healthy}
+    networks: [control, media, inference]
+    healthcheck:
+      test: [CMD, python, -m, fravli.worker_health]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  ai-gateway:
+    <<: *python
+    build: {context: ., dockerfile: services/Dockerfile, target: ai-gateway}
+    environment:
+      <<: *profile-env
+      INTERNAL_AI_TOKEN: ${INTERNAL_AI_TOKEN:?Run setup.py}
+      INTERNAL_ORCHESTRATOR_TOKEN: ${INTERNAL_ORCHESTRATOR_TOKEN:?Run setup.py}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      MODEL_CALL_RESERVATION_USD: ${MODEL_CALL_RESERVATION_USD:-2}
+    extra_hosts: [host.docker.internal:host-gateway]
+    networks: [inference, control, media, egress]
+    mem_limit: 512m
+
+  marketing:
+    logging: *bounded-logs
+    build: {context: ./apps/marketing}
+    restart: unless-stopped
+    init: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    networks: [edge]
+    mem_limit: 384m
+    cpus: 1.0
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  studio:
+    logging: *bounded-logs
+    build: {context: ./apps/studio}
+    restart: unless-stopped
+    init: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    networks: [edge]
+    mem_limit: 384m
+    cpus: 1.0
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/studio/new').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  gateway:
+    logging: *bounded-logs
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    ports: ['127.0.0.1:${FRAVLI_HTTP_PORT:-18730}:8080']
+    volumes:
+      - ./config/Caddyfile:/etc/caddy/Caddyfile:ro
+    environment:
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-300}
+    networks: [edge, public]
+    depends_on:
+      api: {condition: service_healthy}
+      marketing: {condition: service_healthy}
+      studio: {condition: service_healthy}
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE] # Official Caddy binary carries this file capability.
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: 0.5
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8080/gateway-health']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+networks:
+  public: {} # Gateway alone needs host-port reachability.
+  edge: {internal: true}
+  control: {internal: true}
+  data: {internal: true}
+  media: {internal: true}
+  inference: {internal: true}
+  egress: {}
+
+volumes:
+  database:
+  media:
