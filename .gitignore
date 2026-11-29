@@ -1,0 +1,17 @@
+# Confidential brief and benchmark materials remain local.
+source/
+data/
+uploads/
+artifacts/
+.env
+.env.*
+!.env.example
+__pycache__/
+.venv/
+node_modules/
+.next/
+.DS_Store
+
+# Local assistant continuity, not submission artifacts.
+AGENTS.md
+CODEX-HANDOVER.md
