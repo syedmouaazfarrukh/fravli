@@ -39,6 +39,16 @@ Generated four project assets with the built-in image tool: logo concept, studio
 
 Validation: 18 Markdown files, 60 local links, three JSON/YAML examples, two Mermaid diagrams and the reusable skill validator passed. All six PDF pages rendered and were visually inspected; four image assets were inspected. Original source PDF remains byte-identical and ignored; credentials, media and continuity remain excluded. Runtime, live video-review model and deployment tests do not apply yet. Next: use Mo's visual/architecture feedback for the implementation handoff, then run M1 under the agreed rhythm; actual accuracy awaits the missing sample set.
 
+## 2026-11-29–30: M1 local implementation and manual handoff
+
+Mo authorized implementation after the container/visual blueprint. Built the ten-service Compose application, separate marketing/studio Next.js apps, original SVG mark, real FFmpeg source-aligned evidence/playback, private guest sessions, durable jobs/leases/outboxes, cancellation/deletion, fixture and opt-in Gemini/Ollama image adapters, and an API-driven evaluation CLI. Master, backend, marketing and independent reviewer roles worked in parallel with separate file ownership.
+
+Validation: 34 unit/contract/decoder tests plus eight real gateway API integration tests passed; browser upload/evidence/seek/playback/reload/theme/responsive flow passed; evaluation container used fixture mode with zero provider calls. Actual media-worker SIGKILL recovered after the natural lease expiry with a new fence, stale heartbeat rejection and one published result. Schema isolation, durable media tombstones and deletion retries were checked. Clean source export with fresh credentials/empty volumes passed the startup/migration and eight API tests using the existing Docker cache. Stopping its marketing container preserved studio/API access. Temporary test resources were removed; the main ten containers remain healthy on localhost:18730.
+
+Runtime screenshots and portable tests are retained; [M1 handoff](milestones/M1.md) records detailed evidence, audit fixes, limits and manual steps. README/local runbook now contain executable instructions and distinguish implemented baseline from target architecture. The visual PDF remains the design reference. The private brief, real media/annotations, `.env` and local continuity remain ignored. No cloud deployment, live inference call or real accuracy measurement occurred.
+
+M1 is **awaiting Mo's manual test**, not closed or tagged. Live adapter validation is separately pending access/authorization; real benchmark work still needs Foxelli examples and strategist notes. Accounts, cross-device library, coaching and AI editing remain later milestones. Next: address Mo's local review, connect the missing inputs, and advance through the existing approval rhythm.
+
 ## 🔌 Connections needed
 
 | Item | Why pending | Input needed | Test enabled |

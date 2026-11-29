@@ -1,5 +1,7 @@
 # Evaluation protocol
 
+> M1 implementation note (2026-11-29): see [current runtime and handoff](milestones/M1.md) and [service contracts](../services/README.md). This document also describes target M2/M3 behavior; implemented sampled-frame baseline, fixture tests and planned quality/release work must remain distinct. Source is currently in `apps/*` and `services/fravli`, with separate container entry points.
+
 Status: proposed. No real benchmark has run. This protocol makes accuracy claims auditable and keeps editorial quality separate from evaluator accuracy.
 
 ## Two different questions

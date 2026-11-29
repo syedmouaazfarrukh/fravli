@@ -18,9 +18,15 @@ Updated 2026-11-29. Only explicit user choices are marked accepted. Implementati
 | D12 | Light-first studio, dark setting, collapsible sidebar, video/timeline and right inspector; new logo | Direction accepted by Mo; visual assets are concepts | Review interaction and brand direction; verify accessibility in code |
 | D13 | Creator accounts/library/coaching after Foxelli slice; AI editing later | Features requested by Mo; phasing recommended | Preserve submission scope, then define identity migration and human rubric |
 | D14 | Master, product, marketing and review agents following milestone rhythm | Team direction requested by Mo; work partition proposed | Concrete file ownership, reviewer independence and manual handoff evidence |
-| D10 | Research/design skill remains separate from app runtime and deployment | Implemented as documentation skill; no app built | Skill validation, update checklist and source provenance |
+| D10 | Research/design skill remains separate from app runtime and deployment | Implemented as a reusable documentation skill | Skill validation, update checklist and source provenance |
 
 The original single-worker layout is superseded by D11. D06 retains leased jobs and filesystem storage but moves ownership behind explicit service APIs. This is a design revision, not a deployed migration.
+
+## M1 implementation checkpoint — 2026-11-29
+
+Mo explicitly authorized implementation after the container/visual blueprint. Ten containers, the four-role team, original vector branding and the guest review studio are built. This records authorization to build, not approval to close M1. The manual handoff remains the next gate.
+
+Implementation choices pending that review: seven-day guest/media lifetime, sampled-image Gemini/Ollama baseline, explicit fixture default, $2 review/$10 daily conservative admission reservations (live disabled), shared Python package with separate service entry points, and the private single-process media store. The $30 experiment proposal is not an active spend authorization. Native video/audio, paired/crop/dense checks, independent verification, hosted access/backup controls and measured provider preflight remain later work. No model accuracy or billing evidence exists yet.
 
 ## Assumptions to revisit
 

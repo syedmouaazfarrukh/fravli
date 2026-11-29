@@ -1,5 +1,9 @@
 # Stack, model profiles and cost
 
+> M1 implementation note (2026-11-29): see [current runtime and handoff](milestones/M1.md) and [service contracts](../services/README.md). This document also describes target M2/M3 behavior; implemented sampled-frame baseline, fixture tests and planned quality/release work must remain distinct. Source is currently in `apps/*` and `services/fravli`, with separate container entry points.
+
+**Actual M1 stack:** Next.js 16.4.6 / React 19.3.1 / TypeScript 5.9.3 with plain CSS and Lucide icons; FastAPI 0.135.2 with Pydantic and psycopg; checksummed SQL migrations instead of an ORM/Alembic layer; PostgreSQL 17.7; Caddy 2.10.2; FFmpeg in the media worker. Python dependencies are pinned with hashes, and both frontend lockfiles are committed. The table below retains broader design options; Tailwind, SQLAlchemy and Alembic are not installed in M1.
+
 Status: proposed. A dedicated GCP VM is Mo's selected deployment direction; provider choices below are architect recommendations awaiting real sample tests and credential setup.
 
 ## Technology choices

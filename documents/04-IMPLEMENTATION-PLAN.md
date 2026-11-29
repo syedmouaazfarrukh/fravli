@@ -1,5 +1,7 @@
 # Implementation plan and architecture updates
 
+> M1 implementation note (2026-11-29): see [current runtime and handoff](milestones/M1.md) and [service contracts](../services/README.md). This document also describes target M2/M3 behavior; implemented sampled-frame baseline, fixture tests and planned quality/release work must remain distinct. Source is currently in `apps/*` and `services/fravli`, with separate container entry points.
+
 Status: design work authorized; application implementation has not started. Mo selected a dedicated VM in a GCP project to be chosen later and asked the architect to recommend inference and budget settings.
 
 ## Milestones
@@ -75,7 +77,7 @@ Before implementation, present the concrete blueprint and remaining choices. Onc
 
 | Input | Why pending | Enables |
 |---|---|---|
-| Design acceptance | Blueprint newly drafted | M1 build scope |
+| M1 manual acceptance | Build authorized and implemented; Mo has not tested it yet | Milestone closure |
 | Annotated examples | Not supplied | M2 accuracy evidence |
 | Inference access/spend | Recommended, not connected | Live baseline and evals |
 | GCP project/domain | Deferred by Mo | M3 deployment |

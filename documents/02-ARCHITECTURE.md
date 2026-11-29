@@ -1,6 +1,8 @@
 # Architecture
 
-Status: proposed, 2026-11-29. [README](../README.md) describes the product; [DECISIONS](DECISIONS.md) records authority. This document specifies behavior to implement, not running services.
+> M1 implementation note (2026-11-29): see [current runtime and handoff](milestones/M1.md) and [service contracts](../services/README.md). This document also describes target M2/M3 behavior; implemented sampled-frame baseline, fixture tests and planned quality/release work must remain distinct. Source is currently in `apps/*` and `services/fravli`, with separate container entry points.
+
+Status: architecture contract, updated 2026-11-29. [README](../README.md) describes the runnable M1 baseline; [DECISIONS](DECISIONS.md) records authority. This document includes later quality and deployment behavior beyond M1.
 
 ![Illustrated Fravli service inventory](assets/fravli-architecture.png)
 
@@ -8,7 +10,7 @@ Illustrated overview: all ten persistent containers are shown. Only gateway publ
 
 ## Boundaries and containers
 
-Mo selected a container-based microservices direction, with a separate public marketing site. The concrete ten-service topology below is an architect recommendation. It replaces the earlier single-worker design. Each service has a build/release boundary, health contract and resource limit; these are planned containers, not processes already running.
+Mo selected a container-based microservices direction, with a separate public marketing site. The ten-service topology below is implemented for the local M1 foundation. It replaces the earlier single-worker design. Each service has a build/release boundary, health contract and resource limit; current runtime checks are recorded in the M1 handoff.
 
 | Compose service | Responsibility | State / dependencies |
 |---|---|---|

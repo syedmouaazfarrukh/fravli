@@ -1,97 +1,42 @@
 # Local and GCP operating blueprint
 
-Status: design only. **All app setup, release, migration, smoke and backup commands below are planned contracts. Their files/services do not yet exist.** They must be implemented and verified from a fresh checkout before this becomes a runnable handoff. GCP VM direction is selected; the project will be chosen later.
+Status: M1 local runtime implemented; GCP release, backup/restore and live inference remain unverified. Use the exact current [README startup commands](../README.md#run-locally) and [M1 evidence/manual script](milestones/M1.md). The remaining GCP sections are planned contracts, not executable deployment claims.
 
 ## Local operation
 
-The README contains the short setup sequence. Support Docker Desktop on macOS/Windows and Docker Engine/Compose v2 on Linux. Publish the gateway on `127.0.0.1:18730`; API debug port `127.0.0.1:18731` is opt-in. Database, orchestrator, workers, AI gateway and media store have no public host ports. Local `/` serves the marketing site; `/studio/new` opens upload; `/studio/*` serves the product; `/api/*` routes to the product API. Studio must build with a matching `/studio` base path, including assets and navigation. Check for collisions before launch; remap this project's ports only.
+Ten persistent containers run under Compose project `fravli`. Only Caddy publishes `127.0.0.1:18730`. Marketing uses `/`, studio `/studio/*` (Next.js build-time base path), and the API `/api/*`. Database, media and internal workflow/model endpoints have no published host port. Workers hold no database passwords; only the media-store mounts the durable media volume. Separate product/workflow roles own their schemas. Provider secrets are confined to the AI gateway.
 
-Initial full-stack sizing hypothesis: 4 CPU cores, 12–16 GB allocated memory and 30 GB free app/media disk for cloud-backed inference. Ten persistent services and FFmpeg may make a smaller memory allocation unsuitable; measure idle and peak usage with one review before naming a minimum. This excludes model weights and is not a measured minimum. Enforce scratch space quotas and refuse new jobs before disk exhaustion. Linux GPU and Apple Silicon inference need separate tested paths; do not imply an NVIDIA Compose profile works on a Mac.
+Run `python3 scripts/setup.py` once to create distinct credentials in ignored `.env` with mode 0600. It never overwrites existing settings. `.env.example` is the actual supported configuration reference; the earlier proposed profile YAML is not implemented. If changing the port, update `APP_ORIGIN` too. Changing database passwords after initialization requires an explicit credential rotation, not merely editing `.env`.
 
-Proposed `.env.example` keys:
+Fixture mode requires no model or key. All M1 reviews are partial; fixture findings are simulated and live sampled-frame findings remain unverified. Gemini accepts up to 24 selected JPEGs, Ollama up to eight. Neither adapter currently performs native video/audio analysis. To enable a live profile, deliberately set the live/provider flags, model/endpoint and provider key if applicable, then run `docker compose -p fravli up -d --force-recreate api ai-gateway orchestrator`. Never publish `.env` or print interpolated Compose configuration into a public log.
 
-```dotenv
-FRAVLI_ENV=local
-FRAVLI_HTTP_PORT=18730
-FRAVLI_DEFAULT_PROFILE=cloud-balanced
-FRAVLI_PROFILE_PATH=/app/config/review-profiles.local.yaml
-FRAVLI_STORAGE_BACKEND=filesystem
-FRAVLI_MEDIA_STORE_URL=http://media-store:8080
-FRAVLI_STORAGE_ROOT=/data/media
-FRAVLI_ORCHESTRATOR_URL=http://orchestrator:8080
-FRAVLI_AI_GATEWAY_URL=http://ai-gateway:8080
-FRAVLI_STUDIO_BASE_PATH=/studio
-FRAVLI_REVIEW_BUDGET_USD=2.00
-FRAVLI_MAX_ACTIVE_JOBS=1
-FRAVLI_MAX_QUEUED_JOBS=10
-FRAVLI_UPLOAD_MAX_MB=300
-FRAVLI_UPLOAD_MAX_SECONDS=180
-FRAVLI_RETENTION_DAYS=7
-GEMINI_API_KEY=
-POSTGRES_PASSWORD=
-FRAVLI_PRODUCT_DB_PASSWORD=
-FRAVLI_WORKFLOW_DB_PASSWORD=
-# Generate distinct internal service credentials; distribute by audience/role.
-# Database URL is composed securely for internal db:5432; never printed.
-```
+For native Ollama on Docker Desktop, the default endpoint is `http://host.docker.internal:11434`; Compose also supplies the Linux host-gateway mapping. Download an image-capable model separately and size its hardware independently. Hosted local inference means a model server reachable from the chosen VM, not the reviewer's laptop. Live modality, outbound privacy and billing checks remain pending.
 
-Generate distinct local database and service credentials during setup; never ship a usable production default. `.env` and `config/*.local.yaml` stay ignored. Only the services requiring a secret receive it. A cloud provider key means the relevant footage leaves the laptop even though the web app is local.
+Local limits: 300 MB upload, 180 seconds, 25 active assets per session, one upload slot, one active review and ten queued; a review deadline is 15 minutes. CPU, memory and scratch-space limits are declared in Compose. The decoder validates actual media after upload. Budget reservations are conservative operator estimates, not a proven invoice cap. Ambiguous provider calls are not automatically repeated; usage and unknown costs remain explicit.
 
-### Full-stack startup contract — planned, not runnable yet
-
-The named services, configuration files and scripts must be created in M1. The gateway is the only normal host entry point. Do not start a second project on these ports if occupied.
+Seven-day retention currently deletes original/derived media through durable cleanup. PostgreSQL issue/metadata and tombstone records remain. Clearing a browser cookie loses guest access; accounts are future work. Asset deletion revokes new reads immediately and retries storage cleanup. Cancellation prevents new model admission and stale publication but cannot undo an already dispatched provider request. Orphan collection, metadata purge and backup retention remain planned.
 
 ```bash
-cp .env.example .env
-cp config/review-profiles.example.yaml config/review-profiles.local.yaml
-# Generate credentials and configure an operator-approved model profile.
-docker compose -p fravli up -d --build db media-store
-docker compose -p fravli exec -T db pg_isready -U fravli
-docker compose -p fravli run --rm migrate
-docker compose -p fravli up -d --build orchestrator ai-gateway media-worker review-worker api marketing studio gateway
 docker compose -p fravli ps
-curl --fail http://localhost:18730/api/health/ready
-```
-
-Open `http://localhost:18730` for marketing and `http://localhost:18730/studio/new` for upload. Test the release build of both Next.js containers, not only their development servers. Production fixtures must be conspicuously labelled; a hosted submission defaults to live review.
-
-The migration service must declare a healthy-database dependency and retry authenticated connections within a bounded timeout. The proposed readiness command uses the planned bootstrap role `fravli`; its result must succeed before migrations proceed. `pg_isready` checks server acceptance, while migration preflight verifies actual credentials. Studio's `/studio` prefix is fixed at build time, not a runtime-only environment switch. Preserve it through gateway routing and test static/image assets. [Next.js basePath](https://nextjs.org/docs/app/api-reference/config/next-config-js/basePath)
-
-```bash
-# Planned diagnostics and scoped shutdown.
 docker compose -p fravli logs --tail=100 api orchestrator media-worker review-worker ai-gateway media-store
+docker stats --no-stream
 docker compose -p fravli stop
 ```
 
-Normal stop retains volumes. Destructive `down -v` is not an ordinary shutdown instruction. Logs must redact credentials and confidential media content. Resource limits, restart policies and health checks belong to each service; startup ordering alone does not replace retries/readiness. A worker liveness probe confirms its loop/process; its readiness includes recent authenticated orchestrator contact and decoder/model capability state as applicable, without paid inference.
+Normal stop retains volumes; `down -v` is destructive and is not a normal shutdown step. HTTP container probes check process liveness; API readiness checks its database. Worker liveness checks the running loop. These probes are not proof of end-to-end readiness or model availability: perform the sample review and inspect stage progress. Logs must exclude provider keys, cookies and media contents.
 
-### Three runtime modes
-
-| Mode | What it proves | Requirements |
-|---|---|---|
-| Fixture demo | Installation, UI flow and seeking | Docker; conspicuous fixture badge; no accuracy claims |
-| Local app + cloud model | Full pipeline with hosted inference | Provider account/key and budget |
-| Local app + local inference | Privacy/offline behavior for supported modalities | Downloaded weights, adequate hardware, configured local endpoint |
-
-For native Ollama on Docker Desktop, use `http://host.docker.internal:11434` as an operator-only endpoint. On Linux, explicitly map `host.docker.internal` to `host-gateway`, or use an internal model service. Keep the model server off public interfaces. A GCP-hosted container cannot reach the reviewer's laptop through `localhost` or `host.docker.internal`; hosted local inference means a server in the deployment's private network.
-
-Offline operation must fail visibly if a stage needs external inference or a missing downloaded model. Verify with outbound networking disabled. Provide a coverage label for local frame-only mode until transcription/audiovisual methods exist.
-
-### Troubleshooting and acceptance
-
-| Symptom | Check / expected remedy |
+| Symptom | Check / remedy |
 |---|---|
-| Port occupied | Inspect listener and remap Fravli only |
-| Model unavailable | Verify configured ID, provider permissions and modality preflight |
-| Local model connection refused | Check host/container route and private server binding |
-| Upload rejected | Display actual size/duration/codec limit; inspect decoder result |
-| Job stalled | Outbox delivery, orchestrator availability, stage lease/fence, worker heartbeat, disk and provider timeout logs |
-| Marketing loads, studio fails | Gateway path routing, Next.js base path and static asset paths |
-| Playback fails on seeking | API authorization and store Range / 206 / 416 behavior |
-| Player seek differs | Proxy/source timestamp mapping and browser codec path |
-| No findings | Inspect coverage and stage failures; never assume clean video |
+| Port occupied | Remap Fravli port and Origin only |
+| Write rejected | Use the exact `APP_ORIGIN`; retain session cookie and CSRF token |
+| Profile unavailable | Enable deliberate server configuration; separately verify model capability/access |
+| Upload rejected or review failed | Size, decoder/container/duration limits and stage error |
+| Job stalled | Outboxes, workflow leases, worker loop, storage/disk and deadline |
+| Studio assets fail | Preserve `/studio` prefix through Caddy and Next.js build |
+| Playback/seek fails | API ownership, prepared proxy, Range/206/416 and source-time mapping |
+| No findings | Read coverage and failures; do not infer a flawless video |
 
-M1 local acceptance: clean clone -> setup -> migrate -> healthy gateway -> marketing CTA -> studio upload -> live baseline review -> selected note seeks correctly -> refresh retains job -> stop only `fravli`. Independently restart media-worker, review-worker and orchestrator mid-job; prove checkpoint recovery, stale-write rejection and no duplicate publication. Restart API while an outbox command is pending; prove it is delivered after recovery. Test media-store interruption, provider timeout with uncertain charge, budget exhaustion and tombstoned deletion. Fixture and live tests must be separately labelled. Marketing failure should not remove `/studio` or `/api` routes; test independent service health.
+The local milestone records actual integration/recovery/browser evidence separately from live inference and release acceptance. A fresh checkout still needs the initial image/dependency downloads; no host app dependencies are required. A clean release on Linux/AMD64, hosted abuse controls, backups/restoration and live model cost tests are gates for M3.
 
 ## GCP deployment
 

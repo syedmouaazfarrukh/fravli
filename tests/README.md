@@ -1,0 +1,78 @@
+# M1 verification
+
+These checks verify fixture-mode engineering behavior. They do not measure model quality, Foxelli recall, or live inference cost.
+
+## Automated checks
+
+From the repository root, using a Python environment with `httpx` installed:
+
+```bash
+python -m unittest discover -s tests -p 'test_scoring.py' -v
+FRAVLI_TEST_VIDEO="$PWD/apps/studio/public/demo.mp4" \
+FRAVLI_BASE_URL=http://localhost:18730 \
+python -m unittest discover -s tests -p 'test_api_integration.py' -v
+```
+
+The real-stack suite explicitly skips without `FRAVLI_TEST_VIDEO`; a skipped suite is **not a passing integration run**. Use an owned, tiny synthetic MP4. API tests create independent cookie sessions and delete their uploaded assets on completion. Never target an unrelated deployment or customer data. All review requests select the nonbillable `fixture` profile.
+
+| Area | Automated expectation |
+|---|---|
+| End-to-end fixture review | Real upload/extraction; terminal partial; simulated finding; actual image evidence; no claim of live AI |
+| Ownership | Other sessions cannot read/play/cancel/delete the asset, review or evidence |
+| CSRF | Missing or foreign token and foreign Origin are rejected |
+| Idempotency | Repeated key + payload returns one review; changed payload conflicts |
+| Playback | Prepared proxy served; bounded/open/suffix Range responses match its bytes; unsatisfiable request returns 416 |
+| Validation | Invalid magic rejected; unavailable profile cannot start a provider call |
+| Delete/cancel | Access revoked; cancellation prevents publication |
+| Offline evaluation | Human semantic eligibility, one-to-one matching, duplicate control, N/A denominators and visible timing misses |
+
+## Browser inspection
+
+A portable happy-path check is retained after inspecting the actual rendered DOM:
+
+```bash
+# In an isolated QA environment with playwright installed and Chromium available:
+FRAVLI_BASE_URL=http://localhost:18730 \
+FRAVLI_TEST_VIDEO="$PWD/apps/studio/public/demo.mp4" \
+FRAVLI_BROWSER_OUTPUT=/tmp/fravli-studio-qa \
+python tests/browser_smoke.py
+```
+
+It uploads only the specified owned fixture, selects the nonbillable fixture profile, checks actual media/evidence and seeking, then deletes its own asset. The default video is the repository's geometric sample. Screenshots go outside Git. Capture waits for seek completion/media readiness and settled responsive navigation; a changed player time alone is insufficient playback evidence.
+
+
+Use Playwright against the already-running Fravli gateway. First navigate, wait for network idle, inspect rendered controls and capture a screenshot; select controls by accessible roles/names discovered from that state. Do not substitute source-code inspection for a functioning browser flow.
+
+1. Public `/` loads with truthful product copy and working studio CTA.
+2. `/studio` presents an accessible file picker and persistent fixture-mode notice; upload the owned fixture.
+3. Observe genuine stage transitions; reload during processing and verify the same review recovers.
+4. Inspect actual video metadata/playback; click a finding and verify player time changes to the issue start without forced autoplay.
+5. Check real extracted evidence, simulated labels and explicit missing coverage.
+6. Exercise category/severity filters, theme toggle and navigation collapse using keyboard controls.
+7. Repeat at narrow viewport; no clipped action or horizontally overflowing inspector.
+8. Separate browser context cannot access another context's asset/review/evidence.
+9. Check console/page errors and failed relevant requests; capture light/dark/portrait layouts as local QA artifacts.
+10. Verify delete confirmation, cancel, invalid upload and empty/no-findings states where implemented. State unavailable paths explicitly.
+
+## Recovery and resource checks
+
+The master/integration owner operates **only** `docker compose -p fravli` resources. Before a recovery test, upload fixture media, then interrupt/restart only a Fravli worker or orchestrator. Verify the durable review finishes once; an expired lease/fence cannot publish duplicate results. Record actual terminal state and elapsed time. A successful happy path does not prove crash recovery.
+
+Test outstanding cancellation/deletion followed by a restarted worker; no stale result or object resurrection. Verify only the gateway has a host listener and the media volume mounts exclusively on the media-store service. Inspect configured resource/upload/queue limits, pending object cleanup and error logs for leaked cookies, provider secrets or media paths. API and orchestrator must hold separate database roles/schema privileges; workers must have no database credentials.
+
+Use a dedicated deterministic worker pause/failpoint for cancellation/recovery races when available. Do not accept a late terminal response as evidence that a cancellation test passed.
+
+## Manual gate
+
+The master records build, tests, independent review findings and remaining limitations in the milestone handoff. Mo tests the exact local URL before the milestone can be marked approved. Missing reference videos and provider access remain separate from fixture plumbing success.
+
+
+Targeted fixture UI regressions (controlled paired evidence, delete failure and review-creation cancellation): `python tests/browser_regressions.py`. This uses the same Playwright installation and `FRAVLI_BASE_URL` as the smoke test.
+
+## 🔌 Connections needed
+
+| Input | Why pending | Test enabled |
+|---|---|---|
+| Manual review | Local automated checks passed; Mo has not accepted M1 | Human UI and native-player validation |
+| Foxelli media and labels | No real reference annotations available | Accuracy and timing evaluation |
+| Explicit model access/budget | Fixture mode never invokes a model | Live inference, usage and latency |
