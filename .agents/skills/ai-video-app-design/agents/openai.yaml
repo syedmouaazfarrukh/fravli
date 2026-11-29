@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI Video App Research and Design"
+  short_description: "Design evidence-based video AI apps and evaluations"
+  default_prompt: "Use $ai-video-app-design to research and update this video AI application blueprint, decisions, and implementation handoff."

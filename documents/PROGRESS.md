@@ -19,6 +19,16 @@ Next: Mo reviews the approach; locate sample assets; then prepare the compact im
 
 Mo selected `https://github.com/syedmouaazfarrukh/fravli.git`. Verified the remote is empty and public. Initial planning commit `46da600` was pushed to `main`; local HEAD and the live remote ref were verified identical. Confidential source materials and local assistant continuity files are excluded from tracking. No application tests apply to this documentation-only setup.
 
+## 2026-11-29: research and architecture blueprint
+
+Mo requested a system-architect blueprint, a proper README, local and GCP run paths, model portability, video/reviewer evaluations, useful skills and a reusable research/design skill. Mo selected a dedicated GCP VM in a project to be chosen later and delegated the model/budget recommendation.
+
+Created the README entry point and compact product, architecture, stack, milestone, evaluation, operations, UI and research docs. Recommendations: Gemini 3.8 Flash first, optional Pro Preview verifier experiment; $0.50/review target, $2 admission limit and $30 initial experiment allowance, all pending actual access/measurement and spending authorization. No model API was called.
+
+Created the portable `ai-video-app-design` skill and installed pinned `webapp-testing` and `security-best-practices` helpers locally. Captured sources, capability boundaries, job recovery, evidence/timestamp handling and the update checklist. Preserved the initial approach as historical rationale.
+
+All application commands are explicitly planned. No app code, Compose runtime, deployment or real benchmark exists. Samples are still missing. Next: review/accept remaining design choices, connect the sample and inference inputs, then start M1 under the milestone rhythm. Validation completed: custom skill validator passed; 16 Markdown files and 34 relative links checked; three JSON/YAML examples parsed; all three architecture diagrams passed Mermaid parsing; original PDF bytes unchanged; confidential media, credentials and local continuity files remain ignored. No application or live-model tests were run because the implementation does not exist.
+
 ## 🔌 Connections needed
 
 | Item | Why pending | Input needed | Test enabled |

@@ -1,0 +1,37 @@
+# Architecture decision register
+
+Updated 2026-11-29. Only explicit user choices are marked accepted. Implementation and validation statuses remain separate.
+
+| ID | Decision | Status | Reason / next evidence |
+|---|---|---|---|
+| D00 | Product name Fravli; repository `syedmouaazfarrukh/fravli` | Accepted by Mo; repo connected | Existing project decision |
+| D01 | Dedicated GCP VM for initial demo; project chosen later | Accepted by Mo, 2026-11-29; not provisioned | Closest local/hosted parity; confirm project, region and sizing later |
+| D02 | Paid Gemini 3.8 Flash first; optional 3.1 Pro Preview verification experiment | Recommended; not connected | Current documented modalities; compare on real annotated data |
+| D03 | $0.50/review target, $2 admission ceiling, $30 initial experiment allowance | Proposed; spending not authorized by this table | Measure media usage/retries, then agree thresholds |
+| D04 | Explicit staged pipeline, paired comparisons, crops and verification | Proposed | Ablate each addition against reproduced baseline |
+| D05 | Anonymous session access, seven-day media retention; optional shared demo gate | Proposed | Confirm reviewer workflow and deletion/backup policies |
+| D06 | PostgreSQL leased jobs + filesystem storage; one active review | Proposed | Restart, stale-writer and storage-pressure tests |
+| D07 | Cloud Run/GCS/Cloud SQL migration only after a demonstrated need | Proposed future direction | Concurrent demand/operations evidence |
+| D08 | Episode issue report separate from reviewer benchmark; no universal quality score | Recommended | Gold annotation matching and optional future rubric |
+| D09 | Ship one cloud profile, then one local image profile with explicit coverage | Proposed | Modality tests and hardware benchmark |
+| D10 | Research/design skill remains separate from app runtime and deployment | Implemented as documentation skill; no app built | Skill validation, update checklist and source provenance |
+
+## Assumptions to revisit
+
+- Episodes are normally 1–2 minutes, but sample encodings/sizes are unknown; initial upload caps are provisional.
+- No user account, note-editing or version-management product is needed.
+- Foxelli will supply three annotated examples; no accuracy claim exists while these are missing.
+- Provider support, price and model availability are checked documentation evidence, not proof of access in Mo's account.
+- The original PDF states three days; the email's precise deadline remains unconfirmed because its attachment-message date was omitted.
+- The first VM is a single point of failure; backups/recovery are required, but high availability is not promised.
+
+## Change procedure
+
+Append the decision's outcome and evidence when accepted. Update linked docs using the checklist in [the plan](04-IMPLEMENTATION-PLAN.md). Do not reclassify proposed choices as accepted merely because code was written. Record superseded decisions instead of silently erasing their rationale.
+
+## 🔌 Connections needed
+
+| Item | Needed decision/input | Verification |
+|---|---|---|
+| Final design choices | Model/budget/access/retention acceptance | M0 handoff |
+| External dependencies | Examples, credentials, GCP project and domain | Live accuracy and deployment tests |

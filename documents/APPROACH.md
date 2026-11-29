@@ -1,4 +1,6 @@
-# Fravli: proposed build approach
+# Fravli: initial build approach
+
+> Historical first draft, preserved for rationale. The expanded [README blueprint](../README.md) and [decision register](DECISIONS.md) supersede this document where they differ, including the current M0–M3 plan and model recommendations.
 
 Draft for Mo, 2026-11-29. Design hypotheses below are not measured performance claims.
 

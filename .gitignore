@@ -15,3 +15,7 @@ node_modules/
 # Local assistant continuity, not submission artifacts.
 AGENTS.md
 CODEX-HANDOVER.md
+
+# Operator-only profiles and private evaluation output.
+config/*.local.yaml
+output/
