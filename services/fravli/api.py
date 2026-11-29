@@ -5,6 +5,7 @@ import os
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import PurePath
+from urllib.parse import urlsplit
 from uuid import UUID
 
 import httpx
@@ -17,6 +18,22 @@ from .common import (MAX_BYTES, API_URL, ORCHESTRATOR_URL, MEDIA_STORE_URL, TERM
                      authorize, capability, coverage, database, digest, log, media_headers, profiles, rpc, uid)
 
 ORIGIN = os.getenv('APP_ORIGIN', 'http://localhost:18730').rstrip('/')
+
+
+def browser_origins(configured_origin):
+    """Accept explicit loopback aliases only for a configured local deployment."""
+    allowed = {configured_origin}
+    parsed = urlsplit(configured_origin)
+    if (parsed.scheme in {'http', 'https'}
+            and parsed.hostname in {'localhost', '127.0.0.1'}
+            and parsed.username is None and parsed.password is None
+            and not parsed.path and not parsed.query and not parsed.fragment):
+        port = f':{parsed.port}' if parsed.port is not None else ''
+        allowed.update(f'{parsed.scheme}://{host}{port}' for host in ('localhost', '127.0.0.1'))
+    return frozenset(allowed)
+
+
+ALLOWED_ORIGINS = browser_origins(ORIGIN)
 COOKIE = 'fravli_session'
 UPLOAD_SLOT = asyncio.Semaphore(1)
 RETENTION_DAYS = int(os.getenv('RETENTION_DAYS', '7'))
@@ -38,7 +55,7 @@ def owner(request: Request):
     if not row:
         raise HTTPException(401, 'Guest session expired')
     if request.method not in {'GET', 'HEAD', 'OPTIONS'}:
-        if request.headers.get('origin') != ORIGIN:
+        if request.headers.get('origin') not in ALLOWED_ORIGINS:
             raise HTTPException(403, 'Request origin does not match this deployment')
         if not hmac.compare_digest(request.headers.get('x-csrf-token', ''), row['csrf']):
             raise HTTPException(403, 'Invalid CSRF token')

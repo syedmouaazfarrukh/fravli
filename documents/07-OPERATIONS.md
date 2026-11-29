@@ -28,7 +28,7 @@ Normal stop retains volumes; `down -v` is destructive and is not a normal shutdo
 | Symptom | Check / remedy |
 |---|---|
 | Port occupied | Remap Fravli port and Origin only |
-| Write rejected | Use the exact `APP_ORIGIN`; retain session cookie and CSRF token |
+| Write rejected | Use the exact `APP_ORIGIN`; local deployments also accept `localhost`/`127.0.0.1` aliases at the configured scheme/port; retain session cookie and CSRF token |
 | Profile unavailable | Enable deliberate server configuration; separately verify model capability/access |
 | Upload rejected or review failed | Size, decoder/container/duration limits and stage error |
 | Job stalled | Outboxes, workflow leases, worker loop, storage/disk and deadline |

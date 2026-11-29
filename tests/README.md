@@ -26,6 +26,8 @@ The real-stack suite explicitly skips without `FRAVLI_TEST_VIDEO`; a skipped sui
 | Delete/cancel | Access revoked; cancellation prevents publication |
 | Offline evaluation | Human semantic eligibility, one-to-one matching, duplicate control, N/A denominators and visible timing misses |
 
+Local-origin regression: run the browser smoke separately with `FRAVLI_BASE_URL=http://localhost:18730` and `FRAVLI_BASE_URL=http://127.0.0.1:18730`. Run these sequentially because the application intentionally has one upload slot. Both must upload successfully; foreign origins, other ports and invalid CSRF tokens must still fail. `test_browser_origins.py` also checks that hosted deployments receive no automatic loopback aliases.
+
 ## Browser inspection
 
 A portable happy-path check is retained after inspecting the actual rendered DOM:

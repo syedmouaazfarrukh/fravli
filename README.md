@@ -120,7 +120,7 @@ docker compose -p fravli logs --tail=100 api orchestrator media-worker review-wo
 docker compose -p fravli stop
 ```
 
-Change both `FRAVLI_HTTP_PORT` and `APP_ORIGIN` in `.env` if the port is occupied. Use the exact configured origin (`localhost`, by default), because write requests validate Origin. Do not stop another project's containers.
+Change both `FRAVLI_HTTP_PORT` and `APP_ORIGIN` in `.env` if the port is occupied. For a local deployment, both `localhost` and `127.0.0.1` work on the configured scheme/port. Hosted deployments require the exact `APP_ORIGIN`; all writes still require the session CSRF token. Do not stop another project's containers.
 
 To deliberately enable paid Gemini inference, configure `ENABLE_LIVE_AI=true`, `ENABLE_GEMINI=true`, `GEMINI_API_KEY`, `GEMINI_MODEL` and conservative reservation/budget values in `.env`, then recreate `api`, `ai-gateway` and `orchestrator`. For local inference use `ENABLE_OLLAMA=true`, a downloaded image-capable `OLLAMA_MODEL` and the operator-controlled `OLLAMA_BASE_URL`; no cloud fallback occurs. Both routes require a separate live smoke test. Default live flags are false. Provider secrets reach only the AI gateway. M1 sends selected JPEGs, not native video/audio. See [implemented service contracts and limitations](services/README.md).
 

@@ -49,6 +49,13 @@ Runtime screenshots and portable tests are retained; [M1 handoff](milestones/M1.
 
 M1 is **awaiting Mo's manual test**, not closed or tagged. Live adapter validation is separately pending access/authorization; real benchmark work still needs Foxelli examples and strategist notes. Accounts, cross-device library, coaching and AI editing remain later milestones. Next: address Mo's local review, connect the missing inputs, and advance through the existing approval rhythm.
 
+
+## 2026-11-30: upload 403 correction
+
+Mo's manual upload used `http://127.0.0.1:18730`, while APP_ORIGIN was `http://localhost:18730`. Reproduced `/api/assets` returning 403 with “Request origin does not match this deployment”. The API now allows these two explicit loopback names on the configured scheme/port only when configured for a local deployment. Hosted origins remain exact; session ownership and CSRF validation are unchanged. No wildcard or request-derived host trust was added.
+
+Rebuilt/recreated only the API and verified its running allowlist. Independent code review found no blocker. Three origin regression tests (16 subcases), the full 37-test unit/contract/decoder suite, all eight real API tests through 127.0.0.1, and browser upload/review/playback flows through both local names passed. The first numeric-host browser run timed out during concurrently launched upload suites; the isolated rerun passed. Run browser suites sequentially to avoid contention with the single upload slot. M1 still awaits manual acceptance; live inference remains disabled.
+
 ## 🔌 Connections needed
 
 | Item | Why pending | Input needed | Test enabled |
