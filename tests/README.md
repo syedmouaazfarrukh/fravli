@@ -4,6 +4,8 @@ These checks verify fixture-mode engineering behavior. They do not measure model
 
 ## Automated checks
 
+Provider connection checks: `PYTHONPATH=services python -m unittest discover -s tests -p 'test_provider_setup.py' -v` in an environment with the service dependencies. These use synthetic credentials and mocked HTTP; they cover private key-file replacement/preservation, rejected metacharacters/symlinks, metadata-only requests, no redirects and redacted error paths. Actual account access and one paid review follow the separate [live review guide](../documents/11-FIRST-LIVE-REVIEW.md).
+
 From the repository root, using a Python environment with `httpx` installed:
 
 ```bash

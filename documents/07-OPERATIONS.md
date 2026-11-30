@@ -4,6 +4,8 @@ Status: M1 local runtime implemented; GCP release, backup/restore and live infer
 
 ## Local operation
 
+Use [First live review](11-FIRST-LIVE-REVIEW.md) for hidden-prompt Gemini key storage, a metadata-only account check, proposed pilot budgets and an exact live smoke-test rubric. This setup path does not change the container architecture or enable inference automatically.
+
 Ten persistent containers run under Compose project `fravli`. Only Caddy publishes `127.0.0.1:18730`. Marketing uses `/`, studio `/studio/*` (Next.js build-time base path), and the API `/api/*`. Database, media and internal workflow/model endpoints have no published host port. Workers hold no database passwords; only the media-store mounts the durable media volume. Separate product/workflow roles own their schemas. Provider secrets are confined to the AI gateway.
 
 Run `python3 scripts/setup.py` once to create distinct credentials in ignored `.env` with mode 0600. It never overwrites existing settings. `.env.example` is the actual supported configuration reference; the earlier proposed profile YAML is not implemented. If changing the port, update `APP_ORIGIN` too. Changing database passwords after initialization requires an explicit credential rotation, not merely editing `.env`.
