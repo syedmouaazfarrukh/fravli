@@ -120,11 +120,15 @@ def ollama(body, images):
     # Endpoint is deployment configuration, never supplied by the browser or a model output.
     endpoint=os.getenv('OLLAMA_BASE_URL','http://host.docker.internal:11434').rstrip('/')
     with httpx.Client(timeout=120,trust_env=False) as client:
-        response=client.post(endpoint+'/api/chat',json={'model':model,'stream':False,
-            'messages':[{'role':'user','content':prompt(body,images),'images':[data for _,data in images]}],
-            'format':Observations.model_json_schema(),'options':{'temperature':0.1,'num_predict':4096}})
+        schema=Observations.model_json_schema()
+        response=client.post(endpoint+'/api/chat',json={'model':model,'stream':False,'think':False,
+            'messages':[{'role':'user','content':prompt(body,images)+' Return JSON matching this schema: '+json.dumps(schema),
+                         'images':[data for _,data in images]}],
+            'format':schema,'options':{'temperature':0.1,'num_predict':4096,'num_ctx':16384}})
         response.raise_for_status()
         payload=response.json()
+    if payload.get('done_reason') == 'length':
+        raise ValueError('Local model exhausted its output limit')
     parsed=Observations.model_validate_json(payload['message']['content'])
     return parsed.model_dump()['issues'],{'provider':'ollama','model':model,'model_version':payload.get('model'),
         'tokens':{'input':payload.get('prompt_eval_count'),'output':payload.get('eval_count')},
@@ -151,6 +155,7 @@ def analyze(body: Analysis,request: Request):
     if body.profile_id=='gemini-frames' and (not os.getenv('GEMINI_API_KEY') or float(os.getenv('MODEL_CALL_RESERVATION_USD','2'))<=0):
         raise HTTPException(503,'Gemini needs credentials and a positive configured call reservation')
     # Logical call identity survives a worker retry. An ambiguous call is never automatically repeated.
+    prompt_version='ollama-visual-v2' if body.profile_id=='ollama-vision' else 'visual-baseline-v1'
     call_id=body.review_id+':visual-baseline-v1'
     images=gather(body,24 if body.profile_id=='gemini-frames' else 8)
     # Revalidate the current lease and cancellation state AFTER bounded evidence fetching.
@@ -162,13 +167,13 @@ def analyze(body: Analysis,request: Request):
     started=time.monotonic()
     try:
         issues,usage=gemini(body,images) if body.profile_id=='gemini-frames' else ollama(body,images)
-        issues=validate_issues(issues,body.prepared,'live')
+        issues=validate_issues(issues,{**body.prepared,'evidence':[item for item,_ in images]},'live')
     except (httpx.HTTPError,ValueError,KeyError,IndexError):
         # Reservation remains held, because transport errors do not prove a provider did not charge.
         raise HTTPException(502,'Model request failed or returned invalid evidence; its reservation remains held') from None
     usage.update(mode='live',provider_calls=1,elapsed_seconds=round(time.monotonic()-started,3),
                  sampled_frames=len(images),available_frames=len(body.prepared['evidence']),
-                 call_id=call_id,prompt_version='visual-baseline-v1')
+                 call_id=call_id,prompt_version=prompt_version)
     result={'issues':issues,'usage':usage}
     rpc('POST',ORCHESTRATOR_URL,'/v1/calls/settle','orchestrator',json={'call_id':call_id,'result':result,'usage':usage})
     return result
