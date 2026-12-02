@@ -18,6 +18,8 @@ from .errors import public_failure
 from .audio import analyze_wav
 from .transcript import validate_transcript
 from .sampling import SAMPLER_VERSION, scene_command, scene_timestamps
+from .temporal import (decoded_timestamps, detail_command, detail_targets,
+                       temporal_command, temporal_windows)
 
 from .common import (AI_GATEWAY_URL, MAX_DURATION, MEDIA_STORE_URL, ORCHESTRATOR_URL,
                      log, media_headers, rpc, uid, validate_issues)
@@ -56,6 +58,72 @@ def store_file(path, key, token):
         result = client.put(MEDIA_STORE_URL + '/v1/objects/' + key, headers=media_headers(token), content=source)
         result.raise_for_status()
         return result.json()
+
+
+def episode_evidence(source, root, evidence, scene_points, transcript, source_start,
+                     duration_ms, asset, token, stop):
+    """Optional bounded original-source detail and temporal evidence, never interpolated."""
+    result = {'episode_evidence_version': 1,
+              'temporal_evidence': [], 'temporal_windows': [], 'temporal_status': 'unavailable',
+              'detail_evidence': [], 'detail_status': 'unavailable'}
+
+    def decode(command, pattern, maximum):
+        _, stderr = execute(command, stop, 60)
+        pts = decoded_timestamps(stderr)
+        paths = sorted(root.glob(pattern))
+        if not paths or len(paths) != len(pts) or len(paths) > maximum:
+            raise ValueError('Optional evidence timestamp mapping is incomplete')
+        return list(zip(paths, pts))
+
+    def persist(path, pts, extra):
+        if stop.is_set():
+            raise Cancelled()
+        timestamp = round((pts - source_start) * 1000)
+        if not 0 <= timestamp <= duration_ms:
+            raise ValueError('Optional evidence lies outside the source timeline')
+        eid = uid()
+        key = f'{asset}/{eid}.jpg'
+        stored = store_file(path, key, token)
+        return {'id': eid, 'key': key, 'timestamp_ms': timestamp, 'source_pts_ms': round(pts * 1000),
+                'sha256': stored['sha256'], **extra}
+
+    try:
+        targets = detail_targets(evidence, scene_points)
+        decoded = decode(detail_command(source, root / 'detail-%04d.jpg', targets), 'detail-*.jpg', 8)
+        detailed, matched = [], set()
+        for path, pts in decoded:
+            reference = min(targets, key=lambda frame: abs(frame['source_pts_ms'] - round(pts * 1000)))
+            if abs(reference['source_pts_ms'] - round(pts * 1000)) > 1500 or reference['id'] in matched:
+                raise ValueError('Detail evidence source correspondence is incomplete')
+            matched.add(reference['id'])
+            detailed.append(persist(path, pts, {'source_evidence_id': reference['id']}))
+        if len(matched) != len(targets):
+            raise ValueError('Detail evidence source correspondence is incomplete')
+        result.update(detail_evidence=detailed, detail_status='ready')
+    except Cancelled:
+        raise
+    except (ValueError, RuntimeError, httpx.HTTPError, OSError):
+        log.warning('optional high-resolution evidence unavailable')
+
+    try:
+        windows = temporal_windows(duration_ms, transcript)
+        dense = []
+        for window in windows:
+            name = window['id']
+            decoded = decode(temporal_command(source, root / f'{name}-%04d.jpg', window, source_start),
+                             f'{name}-*.jpg', 8)
+            for path, pts in decoded:
+                timestamp = round((pts - source_start) * 1000)
+                if not window['start_ms'] <= timestamp <= window['end_ms']:
+                    raise ValueError('Temporal evidence lies outside its source window')
+                dense.append(persist(path, pts, {'window_id': name}))
+        if dense:
+            result.update(temporal_evidence=dense, temporal_windows=windows, temporal_status='ready')
+    except Cancelled:
+        raise
+    except (ValueError, RuntimeError, httpx.HTTPError, OSError):
+        log.warning('optional dense temporal evidence unavailable')
+    return result
 
 
 def prepare(stage, stop):
@@ -153,11 +221,14 @@ def prepare(stage, stop):
                          '-i', str(source), '-map', '0:a:0', '-vn', '-af',
                          f'asetpts=PTS-({source_start})/TB,aresample=async=1:first_pts=0',
                          '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-t', str(duration), str(wav)], stop, 60)
-                audio_analysis = analyze_wav(wav, duration_ms)
-                # Fixtures remain non-AI interaction tests and never invoke transcription.
-                if os.getenv('ENABLE_TRANSCRIPTION', 'false').lower() == 'true' and stage.get('profile_id') != 'fixture':
+                transcription_enabled = os.getenv('ENABLE_TRANSCRIPTION', 'false').lower() == 'true' and stage.get('profile_id') != 'fixture'
+                # The episode profile consumes aligned audio independently of transcription.
+                if transcription_enabled or stage.get('profile_id') == 'openrouter-episode':
                     audio_key = f'{asset}/audio-{stage["id"]}-{stage["fence"]}.bin'
                     store_file(wav, audio_key, token)
+                audio_analysis = analyze_wav(wav, duration_ms)
+                # Fixtures remain non-AI interaction tests and never invoke transcription.
+                if transcription_enabled:
                     transcript = validate_transcript(rpc('POST', os.getenv('SPEECH_URL', 'http://speech:8000'),
                         '/v1/transcribe', 'speech', json={'asset_id': asset, 'audio_key': audio_key,
                         'media_token': token, 'duration_ms': duration_ms}, timeout=150), duration_ms).model_dump()
@@ -169,14 +240,16 @@ def prepare(stage, stop):
                 transcript = {**transcript, 'status': 'unavailable', 'segments': [], 'reason': 'processing_failed'}
                 if audio_analysis['status'] != 'partial':
                     audio_analysis['reason'] = 'Audio decoding or signal checks could not complete.'
-        return {'schema_version':1,'extractor_version':'m2-shot-audio-dialogue-v2','duration_ms':duration_ms,
+        episode = episode_evidence(source, root, evidence, scene_points, transcript, source_start,
+            duration_ms, asset, token, stop) if stage.get('profile_id') == 'openrouter-episode' else {}
+        return {'schema_version':1,'extractor_version':'m2-episode-evidence-v3' if episode else 'm2-shot-audio-dialogue-v2','duration_ms':duration_ms,
                 'sampler_version':SAMPLER_VERSION, 'scene_timestamps_ms':scene_points,
                 'scene_detection_status':scene_status,
                 'width':width,'height':height,'rotation':rotation,'source_start_ms':round(source_start*1000),
                 'audio_offset_ms':round((float(audio.get('start_time',source_start))-source_start)*1000) if audio else None,
                 'has_audio':bool(audio),'source_sha256':hasher.hexdigest(),'proxy_key':proxy_key,
                 'audio_analysis':audio_analysis, 'transcript':transcript, 'audio_key':audio_key,
-                'timeline_map':{'source_origin_ms':round(source_start*1000),'proxy_origin_ms':0,'speed':1},'evidence':evidence}
+                'timeline_map':{'source_origin_ms':round(source_start*1000),'proxy_origin_ms':0,'speed':1},'evidence':evidence, **episode}
 
 
 def review(stage, stop):
@@ -186,7 +259,7 @@ def review(stage, stop):
         'stage_id':stage['id'],'review_id':stage['review_id'],'asset_id':stage['asset_id'],
         'worker':stage['worker'],'fence':stage['fence'],'profile_id':stage['profile_id'],
         'prepared':stage['prepared'],'media_token':stage['media_token']},timeout=480)
-    if stage['profile_id'] != 'fixture':
+    if stage['profile_id'] not in {'fixture','openrouter-episode'}:
         signal_issues = []
         for index, item in enumerate(stage['prepared'].get('audio_analysis', {}).get('segments', [])):
             signal_issues.append({'id': f'audio-{stage["review_id"]}-{index}', 'start_ms': item['start_ms'],

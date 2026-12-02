@@ -46,7 +46,7 @@ Private labels use the schema in [the evaluation specification](../../documents/
 }
 ```
 
-Only include classifications for unmatched predictions. Missing classifications become `unresolved`, never automatically false. Each positive semantic pair needs a human rationale and explicit localization confirmation before timed matching. Category similarity and timestamp overlap alone never establish semantic equivalence. One prediction can match at most one note, and vice versa. Matching uses maximum cardinality, so greedy matching cannot undercount a valid alternative.
+Only include classifications for semantically unmatched predictions, including duplicate or unresolved alternatives. A correct semantic match with a wrong timestamp is still a match; do not classify it as false or unresolved. Missing classifications become `unresolved`, never automatically false. Each positive semantic pair needs a human rationale and explicit localization confirmation before timed matching. Category similarity and timestamp overlap alone never establish semantic equivalence. One prediction can match at most one note, and vice versa. One shared assignment maximizes semantic cardinality first, then maximizes the number of human-confirmed, timing-eligible pairs within that cardinality. Sorted IDs and deterministic residual-path traversal break remaining ties; reordering inputs cannot change the result. Timing can never sacrifice an identified issue or produce a conflicting second assignment.
 
 ```bash
 python -m tools.evals score \
@@ -55,9 +55,22 @@ python -m tools.evals score \
   --output data/runs/fixture-001/score-01.json
 ```
 
-Scoring refuses an empty reference set unless `--allow-empty-labels` explicitly identifies a confirmed clean clip. Default point tolerance is 1,000ms, expanded only by recorded annotation precision. Range annotations require temporal overlap and human localization. Untimed notes remain visible separately; they cannot create timed matches. `semantic_reference_recall` includes explicitly adjudicated untimed matches, while `reference_recall` reports localized timed matches divided by all supplied references; report both and disclose untimed counts. Broad prediction ranges cannot claim a point merely by containing it. Reports preserve the counts `P = M + A + F + D + U`, null denominators, independent category disagreements, semantic-but-mistimed pairs and supplied-label-only severity agreement. The CLI scores one episode at a time; pool raw counts, not per-episode percentages, when preparing a report.
+Scoring refuses an empty reference set unless `--allow-empty-labels` explicitly identifies a confirmed clean clip. Default point tolerance is 1,000ms, expanded only by recorded annotation precision. This is Fravli's disclosed convention, not a Foxelli-specified tolerance. Range annotations require temporal overlap and human localization. Untimed notes remain visible separately; they cannot create timed matches. Broad prediction ranges cannot claim a point merely by containing it.
 
-This M1 tool establishes an auditable evaluation path. It does not yet freeze provider response snapshots, automate ablations, report a benchmark, or replace a human strategist. Those additions belong to M2 after the reference examples arrive.
+### Score report v2
+
+Reports now carry `schema_version: 2` and `policy.version: 2`. Re-score saved predictions and adjudications offline when comparing old experiments; do not pool v1 and v2 metrics without migration. No model calls are needed.
+
+- `S` is the maximum one-to-one semantic match count; `T` is its correctly localized/timing-eligible subset. The partition is **`P = S + A + F + D + U`**. For field compatibility `M` remains, but aliases **S**, not the old timed-match count.
+- `reference_recall` and `semantic_reference_recall` are `S/G`; `reference_precision` is `S/P`; `timed_reference_recall` is `T/G`. Misses are `G-S`. Actionability uses `(S+A)/(P-U)`: correct-but-mistimed findings do not inflate false positives or unresolved counts.
+- `matches` contains the unified semantic assignment, each with `timing_correct`. `timed_matches` and `semantic_only_matches` partition those exact pairs. No separate rematching occurs.
+- `timing.timed_semantic_matches` counts pairs with calculable onset errors, not correct timing. `correctly_localized_matches` is T; `correct_localization_rate` is T divided by the number with calculable onset errors. `within_tolerance_rate` retains the separate numeric-only timing measure; it does not assert human localization. Raw errors, median/max, and untimed reference IDs remain available.
+- Severity agreement and category confusions use the semantic assignment, including mistimed hits. Only supplied reference severity participates.
+- Null denominators stay null. With no predictions and nonempty references, recall is zero while precision and false-positive share are undefined. Unknown actionability is unresolved, never automatically false. A duplicate needs explicit adjudication.
+
+The CLI scores one episode at a time; pool raw counts, not per-episode percentages. This policy does not create an official weighted Foxelli total: no normalization or pass formula was supplied.
+
+This M1 tool establishes an auditable evaluation path. It does not yet freeze provider response snapshots, automate ablations, report a benchmark, or replace a human strategist. Those additions belong to M2; the received reference examples remain private and need adjudication.
 
 ## 🔌 Connections needed
 
@@ -65,4 +78,4 @@ This M1 tool establishes an auditable evaluation path. It does not yet freeze pr
 |---|---|---|
 | Private reference videos/notes | Received; kept outside inference and public Git | Real matching and recall after adjudication |
 | Human adjudication | Semantics/actionability cannot be inferred from labels alone | Verified matches/additional findings |
-| Model access and budget | Initial profile is fixture-only | Live accuracy/cost/speed |
+| Model access and budget | Frame baseline connected; episode profile disabled after failed live validation; $.12 remains | Authorized live validation and measured accuracy/cost/speed |

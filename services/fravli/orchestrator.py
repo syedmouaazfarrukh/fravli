@@ -192,6 +192,11 @@ def validate_media_manifest(result, asset_id):
     if any(not e.get('key','').startswith(expected_prefix) for e in evidence) or not result.get('proxy_key','').startswith(expected_prefix):
         raise HTTPException(422, 'Cross-asset evidence denied')
     try:
+        from .episode import validate_manifest
+        validate_manifest(result, asset_id)
+    except (ValueError, KeyError, TypeError):
+        raise HTTPException(422, 'Invalid episode evidence manifest') from None
+    try:
         from .sampling import validate_sampling_metadata
         validate_sampling_metadata(result)
     except (ValueError, TypeError):

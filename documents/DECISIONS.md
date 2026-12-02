@@ -72,3 +72,15 @@ Mo reported the real review works and requested continued implementation. User-p
 ## 2026-12-02 — respond to observed review quality failure
 
 Mo reported a false visual comparison and missed issues. Implemented generic scene-aware selection and a bounded same-model second pass, without episode-specific inference rules or reference-note input. The $2 lifetime ceiling is unchanged; the operator per-review default increases from $0.20 to $0.24 to admit two separately bounded $0.12 generations up front. No historical reservation is released. Same-model acceptance remains unverified by a human; milestone approval is pending. See [quality correction](18-VISUAL-QUALITY-CORRECTION.md).
+
+
+## December 2 — diagnose coverage and align acceptance before more tuning
+
+Mo explicitly requested the reasons for Partial/Unsupported coverage and alignment with Foxelli's scoring and completion criteria. The [acceptance audit](19-FOXELLI-ACCEPTANCE-AUDIT.md) records the source rubric and current implementation gaps. Preserve all original strategist feedback in primary reporting; objective-only evaluation is secondary. Separate semantic matches from timecode performance, job completion from modality coverage, and actual API usage from reserved allowance. Do not invent Foxelli's overall grading formula or pass threshold. Next-work ordering is a recommendation, not completed implementation or milestone approval.
+
+
+## December 2 — six-category assessment and scoring cards
+
+Mo requested implementation of the six analysis gaps and clickable scores explaining each criterion and Foxelli provenance. Implement bounded direct audio, detail/dense frames and model-based within-episode comparisons in an opt-in `openrouter-episode` profile. The 1–5 rubric is our provisional implementation choice, not a Foxelli grade or accepted human calibration. Keep unsupported/unassessed values null; preserve partial coverage and no aggregate pass/fail. Correct reviewer-evaluation matching separately with scorer v2.
+
+The full-context audio bound requires $.32 plus a $.12 visual recheck, admitted as $.44 up front under the unchanged $2 lifetime cap. One owned smoke failed strict output validation and retained its reservation. Disable the experimental profile until repaired/live-validated; $.12 remains and no retry is authorized by implementation alone. Added safe field/code diagnostics without claiming a known root cause. [Contract, results and manual checks](20-EPISODE-ASSESSMENT.md). No milestone closure or GCP release.

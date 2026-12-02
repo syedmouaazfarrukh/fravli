@@ -1,10 +1,12 @@
 # Product specification
 
-Status: design contract updated 2026-11-29. Mo's requested direction is a containerized creator-review studio with a separate public marketing site. The first delivery must still satisfy Foxelli's narrower episode-review brief. Nothing in this document is implemented or benchmarked yet.
+Status: design contract reviewed 2026-12-02. Mo's requested direction is a containerized creator-review studio with a separate public marketing site. The local application and limited analysis paths are implemented; review quality is not yet benchmarked or accepted. The first delivery must satisfy Foxelli's narrower episode-review brief. See the [acceptance audit](19-FOXELLI-ACCEPTANCE-AUDIT.md) for actual capability gaps and scoring requirements.
 
 ## Product purpose and scope
 
 Fravli helps a person inspect a video, understand concrete problems and return to the exact evidence. The first supported use case is Foxelli's short AI-generated drama episodes. The broader direction includes recorded creator videos, with optional feedback on opening hooks, pacing and structure. That expansion needs its own human rubric and representative examples; performance on microdramas does not establish performance on YouTube or phone recordings.
+
+Within microdramas, hook, slow stretches and cliffhanger assessment already belong to Foxelli's additional story category; they are not solely future creator features. The current dialogue-contradiction prompt does not implement that assessment. Lip sync is part of Foxelli's core visual-defect scope despite its separate coverage row in our UI.
 
 | Delivery band | Included | Boundary |
 |---|---|---|

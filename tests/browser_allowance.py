@@ -19,7 +19,9 @@ def setup(browser,value):
     page.route('**/api/profiles',lambda r:r.fulfill(json={'profiles':[FIXTURE,PROFILE],'limits':{'max_duration_seconds':240}}))
     page.route('**/api/demo-budget',lambda r:r.fulfill(json=value))
     page.goto(BASE+'/studio/new',wait_until='networkidle')
+    page.get_by_label('Shared demo allowance', exact=True).click()
     expect(page.get_by_label('Refresh demo allowance')).to_be_enabled()
+    page.keyboard.press('Escape')
     page.get_by_label('Review profile',exact=True).select_option('openrouter-frames')
     page.get_by_label('Choose video file').set_input_files(VIDEO)
     return context,page

@@ -13,6 +13,7 @@ from decimal import Decimal, InvalidOperation
 
 import httpx
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 log = logging.getLogger('fravli.openrouter')
 
@@ -57,11 +58,13 @@ def decimal_value(value):
     return number
 
 
-def validate_catalog(payload):
+def validate_catalog(payload, episode=False):
     """Reject pricing/capability drift before any spend reservation or inference."""
     data = payload['data']
     if data['id'] != MODEL or not {'text', 'image'} <= set(data['architecture']['input_modalities']):
         raise ValueError('Model/input drift')
+    if episode and 'audio' not in data['architecture']['input_modalities']:
+        raise ValueError('Audio input is unavailable')
     if data['architecture']['output_modalities'] != ['text']:
         raise ValueError('Output drift')
     endpoints = data['endpoints']
@@ -88,9 +91,9 @@ def validate_catalog(payload):
     # the catalog's image rate represents modality tokens). Output includes any
     # reasoning tokens; reasoning is explicitly disabled. No audio/search/tools/
     # explicit cache writes; implicit caching is checked off above.
-    upper = (CONTEXT * max(Decimal(PRICES['prompt']), Decimal(PRICES['image']))
+    upper = (CONTEXT * max(Decimal(PRICES['prompt']), Decimal(PRICES['image']), Decimal(PRICES['audio']) if episode else Decimal(0))
              + MAX_IMAGES * Decimal(PRICES['image'])
-             + MAX_OUTPUT * max(Decimal(PRICES['completion']), Decimal(PRICES['internal_reasoning']))
+             + (8192 if episode else MAX_OUTPUT) * max(Decimal(PRICES['completion']), Decimal(PRICES['internal_reasoning']))
              + request_price)
     # Base slugs also match variants. Exclude every other catalogued variant;
     # max_price additionally rejects the more expensive priority tier.
@@ -98,7 +101,7 @@ def validate_catalog(payload):
     return upper, excluded
 
 
-def preflight():
+def preflight(episode=False):
     if not os.getenv('OPENROUTER_API_KEY') or os.getenv('OPENROUTER_MODEL', MODEL) != MODEL:
         raise failure('provider_configuration', 'Configure the OpenRouter key and the pinned model.')
     try:
@@ -106,11 +109,11 @@ def preflight():
             response = client.get(BASE_URL + '/models/' + MODEL + '/endpoints')
         if response.status_code != 200:
             raise provider_error(response.status_code, False)
-        upper, excluded = validate_catalog(response.json())
-        reservation = decimal_value(os.getenv('OPENROUTER_CALL_RESERVATION_USD', '0.12'))
-        if not upper <= reservation <= Decimal('0.12'):
+        upper, excluded = validate_catalog(response.json(), episode=episode)
+        reservation = Decimal('0.32') if episode else decimal_value(os.getenv('OPENROUTER_CALL_RESERVATION_USD', '0.12'))
+        if not upper <= reservation <= Decimal('0.32' if episode else '0.12'):
             raise failure('provider_budget_configuration', 'The call reservation must cover the validated model bound and stay within the $0.12 cap.')
-        return {'upper_usd': str(reservation), 'price_bound_usd': str(upper), 'excluded_providers': excluded}
+        return {**({'episode':True} if episode else {}), 'upper_usd': str(reservation), 'price_bound_usd': str(upper), 'excluded_providers': excluded}
     except httpx.TimeoutException:
         raise failure('provider_timeout', 'OpenRouter metadata check timed out; inference was not started.', retryable=True) from None
     except httpx.HTTPError:
@@ -141,7 +144,24 @@ def strict_schema(schema):
     return schema
 
 
-def review(prompt, images, observations, admission):
+def schema_diagnostics(error, model):
+    """Log schema field names/error codes only; never model text or error inputs."""
+    names = set()
+    def fields(node):
+        if isinstance(node, dict):
+            names.update(node.get('properties', {}))
+            for value in node.values():
+                fields(value)
+        elif isinstance(node, list):
+            for value in node:
+                fields(value)
+    fields(model.model_json_schema())
+    return [{'path': [part if type(part) is int or part in names else '<field>'
+                      for part in item['loc']], 'type': item['type']}
+            for item in error.errors(include_url=False, include_context=False, include_input=False)[:12]]
+
+
+def review(prompt, images, observations, admission, audio=None, full_response=False):
     """Caller has reserved the logical call. Every failure keeps that reservation."""
     if not 1 <= len(images) <= MAX_IMAGES:
         raise failure('provider_invalid_input', 'Frame count is outside the adapter limit.', held=True, status=422)
@@ -149,8 +169,13 @@ def review(prompt, images, observations, admission):
     for evidence, encoded in images:
         content.extend([{'type': 'text', 'text': f'Evidence {evidence["id"]} at {evidence["timestamp_ms"]}ms'},
                         {'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + encoded}}])
+    if audio is not None:
+        if not admission.get('episode') or len(audio)>12*1024*1024:
+            raise failure('provider_invalid_input', 'Audio input exceeds the bounded episode profile.', held=True, status=422)
+        content.append({'type':'input_audio', 'input_audio':{'data':audio,'format':'wav'}})
+    max_output = 8192 if admission.get('episode') else MAX_OUTPUT
     body = {
-        'model': MODEL, 'stream': False, 'max_tokens': MAX_OUTPUT, 'temperature': 0.1,
+        'model': MODEL, 'stream': False, 'max_tokens': max_output, 'temperature': 0.1,
         'reasoning': {'enabled': False},
         'messages': [{'role': 'user', 'content': content}],
         'response_format': {'type': 'json_schema', 'json_schema': {
@@ -189,7 +214,11 @@ def review(prompt, images, observations, admission):
         if len(choices) != 1 or choices[0]['finish_reason'] != 'stop':
             raise ValueError('Incomplete model output')
         validation_stage = 'output_schema'
-        parsed = observations.model_validate_json(choices[0]['message']['content'])
+        try:
+            parsed = observations.model_validate_json(choices[0]['message']['content'])
+        except ValidationError as exc:
+            log.warning('openrouter schema diagnostics=%s', schema_diagnostics(exc, observations))
+            raise
         validation_stage = 'usage'
         raw_usage = payload.get('usage') or {}
         tokens = {}
@@ -199,13 +228,13 @@ def review(prompt, images, observations, admission):
                 if type(value) is not int or value < 0:
                     raise ValueError('Invalid token usage')
                 tokens[field] = value
-        if tokens.get('prompt_tokens', 0) > CONTEXT or tokens.get('completion_tokens', 0) > MAX_OUTPUT:
+        if tokens.get('prompt_tokens', 0) > CONTEXT or tokens.get('completion_tokens', 0) > max_output:
             raise ValueError('Provider exceeded pinned limits')
         cost = raw_usage.get('cost')
         actual = decimal_value(cost) if cost is not None else None
         if actual is not None and actual > Decimal(admission['upper_usd']):
             raise ValueError('Provider exceeded reserved cost')
-        return parsed.model_dump()['issues'], {
+        return (parsed.model_dump() if full_response else parsed.model_dump()['issues']), {
             'provider': 'openrouter', 'model': MODEL, 'upstream_provider': reported_provider,
             'requested_route': PROVIDER, 'generation_id': generation_id,
             'tokens': tokens, 'actual_cost_usd': str(actual) if actual is not None else None,

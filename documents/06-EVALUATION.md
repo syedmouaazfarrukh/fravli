@@ -4,9 +4,11 @@
 
 Status: general evaluation contract; no real benchmark has completed. For the received multi-version package, the [dataset-specific protocol](15-FOXELLI-EVALUATION-PROTOCOL.md) supersedes the original three-episode split proposal below. This protocol makes accuracy claims auditable and keeps editorial quality separate from evaluator accuracy.
 
+The [December 2 acceptance audit](19-FOXELLI-ACCEPTANCE-AUDIT.md) maps the official 40/25/15/10/10 weights to evidence and completion gaps. Primary reporting must preserve coverage of all strategist feedback; an objective-only subset cannot replace it. The CLI now implements a unified semantic assignment with a separate timing subset (scorer v2); regression tests cover mistimed matches and ambiguous assignments. Neither coverage badges nor zero findings are quality scores.
+
 ## Two different questions
 
-1. **What is wrong with this episode?** Product output: evidence-backed issue notes, severity, time ranges and coverage. Optional per-category editorial ratings would need an agreed human rubric. No composite quality percentage is in MVP scope.
+1. **What is wrong with this episode?** Product output: evidence-backed issue notes, severity, time ranges and coverage. The experimental episode profile implements provisional Fravli 1–5 category ratings with evidence and limitations; these still need human calibration. See [the assessment contract](20-EPISODE-ASSESSMENT.md). No composite quality percentage is in MVP scope.
 2. **How accurate is our reviewer?** Engineering output: issue recall, precision/actionability, timecode error, severity agreement, runtime and cost compared with strategist annotations.
 
 Video-generation benchmarks such as [VBench](https://github.com/Vchitect/VBench) provide useful consistency and temporal-quality dimensions, but are not the primary acceptance test. Edited episodes intentionally contain cuts, different characters and lighting changes. A generic continuity score can penalize legitimate editing; evaluate selected dimensions within relevant shots and validate correlation with editorial labels before using them.
@@ -52,17 +54,18 @@ Also report semantic matches that failed timing. A note covering the entire epis
 
 ### Counts and definitions
 
-Let `G` be evaluable reference issues, `P` emitted predictions, `M` one-to-one matches, `A` human-confirmed additional actionable issues absent from the notes, `F` incorrect/non-actionable predictions, `D` redundant duplicates, and `U` unresolved predictions. Classify each prediction exactly once, so `P = M + A + F + D + U`.
+Let `G` be evaluable reference issues, `P` emitted predictions, `S` one-to-one semantic matches, `T` their correctly localized/timed subset, `A` human-confirmed additional actionable issues absent from the notes, `F` incorrect/non-actionable predictions, `D` redundant duplicates, and `U` unresolved predictions. Classify each prediction exactly once, so `P = S + A + F + D + U`. Scorer v2 retains `M` as an alias of `S`, changing its v1 timed-match meaning; never combine reports without checking their schema/policy version.
 
 | Metric | Definition / interpretation |
 |---|---|
-| Reference recall | `M / G`; primary issue-finding measure |
-| Reference precision | `M / P`; conservative agreement with supplied notes |
-| Adjudicated actionable precision | `(M + A) / (P - U)`; report U and coverage of adjudication |
+| Reference recall | `S / G`; primary issue-finding measure |
+| Reference precision | `S / P`; conservative agreement with supplied notes |
+| Adjudicated actionable precision | `(S + A) / (P - U)`; report U and coverage of adjudication |
 | Incorrect/non-actionable share | `F / (P - U)`; report duplicate share `D / (P - U)` separately |
 | Non-actionable-or-duplicate share | `(F + D) / (P - U)`; useful operational burden measure |
-| Misses | `G - M`, categorized by sampling, perception, verification, timestamp and other causes |
-| Timing | Median/max onset error on semantic matches; within-tolerance rate and raw errors |
+| Misses | `G - S`, categorized by sampling, perception, verification and other causes; timing failures reported separately |
+| Timed recall | `T / G`; semantic match plus localization and time eligibility |
+| Timing | Median/max onset error on semantic matches; numeric within-tolerance and correct-localization rates reported separately |
 | Severity agreement | Only on matched notes with a supplied severity label |
 | Cost | All billable calls, retries, media input and verification; infrastructure cost separate |
 | Speed | Queue wait and processing wall time separately; individual stage timings |
@@ -92,7 +95,7 @@ Each private run stores: code commit, dataset and split hashes, profile snapshot
 
 Cache replay is explicitly marked and excluded from live latency/cost claims. A model/version alias that moves must be recorded as unresolved and revalidated before results are compared. Track inference failures in the run denominator; do not report only successfully reviewed episodes.
 
-Proposed future CLI contract (not implemented):
+The implemented API-driven CLI and scorer v2 are documented in [tools/evals](../tools/evals/README.md). Historical proposed Compose CLI (not implemented):
 
 ```bash
 docker compose -p fravli run --rm evals run --manifest /data/eval/manifest.json --profile cloud-balanced --split development
@@ -117,4 +120,4 @@ The submission write-up is at most one page: architecture rationale; what improv
 |---|---|---|---|
 | Reference examples | Received privately; notes are not exhaustive defect gold | Version-aligned runs and adjudication | Real metrics and errors |
 | Editorial adjudication | Ambiguous/additional findings need a person | Mo or designated reviewer | Match and actionability audit |
-| Live inference and budget | No model results exist | Approved configuration | Real latency/cost and repeatability |
+| Live inference and budget | Frame baseline connected; experimental episode profile failed its first live schema check | Remaining-budget approval and validated provider output | Real latency/cost and repeatability |

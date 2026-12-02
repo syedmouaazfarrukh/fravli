@@ -104,7 +104,7 @@ def coverage(mode):
 
 
 def visual_verification_enabled(profile_id):
-    return (profile_id in {'openrouter-frames', 'anthropic-frames'}
+    return (profile_id in {'openrouter-frames', 'anthropic-frames', 'openrouter-episode'}
             and os.getenv('ENABLE_VISUAL_VERIFICATION', 'false').lower() == 'true')
 
 
@@ -119,6 +119,11 @@ def profiles():
     return [
         {'id': 'fixture', 'name': 'Demo fixture', 'description': 'Test the workflow with explicitly simulated findings. No AI or cost.',
          'available': True, 'mode': 'fixture', 'coverage': coverage('fixture')},
+        {'id': 'openrouter-episode', 'name': 'Episode review · audio, sequence and ratings',
+         'description': 'Sends source-aligned audio, context/detail frames, dense local sequences and transcript to OpenRouter. Six provisional category ratings; no validated sync guarantee.',
+         'available': live and os.getenv('ENABLE_OPENROUTER_EPISODE', 'false').lower() == 'true' and os.getenv('ENABLE_OPENROUTER', 'false').lower() == 'true',
+         'minimum_allowance_usd': '0.44' if visual_verification_enabled('openrouter-episode') else '0.32',
+         'mode': 'live', 'coverage': coverage('live'), 'reason': None if live else 'Live inference is disabled.'},
         {'id': 'openrouter-frames', 'name': 'OpenRouter · frames and dialogue',
          'description': 'Cloud review using Gemini Flash Lite through OpenRouter. Sampled frames and available automatic transcript leave this device.',
          'available': live and os.getenv('ENABLE_OPENROUTER', 'false').lower() == 'true' and bool(os.getenv('OPENROUTER_MODEL')),
@@ -139,6 +144,10 @@ def profiles():
     ]
 
 
+def image_evidence(prepared):
+    return prepared.get('evidence', []) + prepared.get('temporal_evidence', []) + prepared.get('detail_evidence', [])
+
+
 def context_evidence(prepared):
     """Text/signal evidence is distinct from image objects and never gets a media URL."""
     transcript = prepared.get('transcript', {})
@@ -146,7 +155,10 @@ def context_evidence(prepared):
                'kind': 'transcript', 'text': e['text']} for e in transcript.get('segments', [])]
     audio = [{'id': f'audio-{i}', 'timestamp_ms': e['start_ms'], 'end_ms': e['end_ms'],
               'kind': 'audio', 'text': e['description']} for i, e in enumerate(prepared.get('audio_analysis', {}).get('segments', []))]
-    return speech + audio
+    source = ([{'id':'audio-source', 'timestamp_ms':0, 'end_ms':prepared['duration_ms'], 'kind':'audio',
+                'text':'Source-aligned audio recording. Listen to the cited moment in the video; this is not a verified transcript.'}]
+              if prepared.get('episode_evidence_version') == 1 and prepared.get('audio_key') else [])
+    return speech + audio + source
 
 
 def review_coverage(mode, prepared, usage, status):
@@ -166,6 +178,16 @@ def review_coverage(mode, prepared, usage, status):
             item['status'] = 'partial' if checked else 'unsupported'
             item['reason'] = ('Sampled frames and an automatic transcript only; transcription can be wrong and wider episode context is absent.'
                               if checked else 'No completed transcript-based story review. Speech may be absent, disabled or unavailable.')
+    if usage.get('episode_review') and status in {'partial','completed'}:
+        for item in result:
+            if item['category'] in {'character_consistency','continuity','visual_defect'}:
+                item.update(status='partial',reason='Episode-local comparisons, sampled context/detail frames and bounded dense windows. Unsampled moments and unresolved fine details can be missed; accuracy is not validated.')
+            elif item['category']=='story':
+                item.update(status='partial',reason='Opening hook, pacing and ending assessed from sampled sequence and available dialogue/audio. Editorial ratings are subjective and uncalibrated.')
+            elif item['category']=='audio' and usage.get('audio_analyzed'):
+                item.update(status='partial',reason='Source audio assessed for voice consistency, cutoffs and level transitions alongside local signal checks. Model judgments need listening review; no reference script or validated speaker identity.')
+            elif item['category']=='lip_sync' and usage.get('audio_analyzed') and prepared.get('temporal_evidence'):
+                item.update(status='partial',reason='Experimental synchronized audio and dense local frame-window inspection. No calibrated phoneme alignment detector; only selected windows are checked. May abstain when no speaking face is resolved.')
     return result
 
 
@@ -177,7 +199,7 @@ class Issue(StrictModel):
     id: str = Field(default_factory=uid)
     start_ms: int = Field(ge=0)
     end_ms: int = Field(ge=0)
-    category: Literal['character_consistency', 'continuity', 'visual_defect', 'audio', 'story']
+    category: Literal['character_consistency', 'continuity', 'visual_defect', 'lip_sync', 'audio', 'story']
     severity: Literal['minor', 'critical']
     description: str = Field(min_length=10, max_length=700)
     evidence_ids: list[str] = Field(min_length=1, max_length=8)
@@ -185,7 +207,7 @@ class Issue(StrictModel):
 
 
 def validate_issues(raw, prepared, mode):
-    evidence = {e['id']: {**e, 'kind': 'frame'} for e in prepared['evidence']}
+    evidence = {e['id']: {**e, 'kind': 'frame'} for e in image_evidence(prepared)}
     evidence.update({e['id']: e for e in context_evidence(prepared)})
     issues, seen = [], set()
     for item in raw:
@@ -195,18 +217,30 @@ def validate_issues(raw, prepared, mode):
         if any(e not in evidence for e in issue.evidence_ids):
             raise ValueError('Finding references nonexistent evidence')
         kinds = {evidence[e]['kind'] for e in issue.evidence_ids}
-        if issue.category == 'story':
+        episode = prepared.get('episode_evidence_version') == 1
+        if issue.category == 'story' and not episode:
             if 'transcript' not in kinds or not kinds <= {'frame', 'transcript'}:
                 raise ValueError('Story findings require transcript and optional image evidence only')
             if not any(evidence[e]['kind'] == 'transcript' and evidence[e]['timestamp_ms'] <= issue.start_ms <= evidence[e]['end_ms'] for e in issue.evidence_ids):
                 raise ValueError('Story finding must start inside referenced transcript dialogue')
         if issue.category == 'audio' and kinds != {'audio'}:
             raise ValueError('Audio findings require signal evidence')
-        if issue.category not in {'audio', 'story'} and kinds != {'frame'}:
+        if issue.category == 'lip_sync':
+            dense = {e['id']:e for e in prepared.get('temporal_evidence', [])}
+            windows = {dense[e].get('window_id') for e in issue.evidence_ids if e in dense}
+            qualified = {w for w in windows if len({dense[e]['timestamp_ms'] for e in set(issue.evidence_ids) if e in dense and dense[e].get('window_id')==w})>=4}
+            valid_windows = [w for w in prepared.get('temporal_windows', []) if w.get('id') in qualified]
+            if not episode or 'audio-source' not in issue.evidence_ids or not qualified:
+                raise ValueError('Lip sync requires direct audio plus a dense sequence')
+            if not any(w['start_ms'] <= issue.start_ms <= issue.end_ms <= w['end_ms'] for w in valid_windows):
+                raise ValueError('Lip sync finding must lie inside its observed window')
+        if issue.category not in {'audio', 'story', 'lip_sync'} and kinds != {'frame'}:
             raise ValueError('Visual findings require image evidence')
         if issue.category in {'continuity', 'character_consistency'} and len(set(issue.evidence_ids)) < 2:
             raise ValueError('Comparison findings require two evidence moments')
         if issue.category in {'continuity', 'character_consistency'}:
+            if len({evidence[e]['timestamp_ms'] for e in issue.evidence_ids}) < 2:
+                raise ValueError('Comparison needs distinct source moments, not alternate resolutions')
             hashes = [evidence[e].get('sha256') for e in issue.evidence_ids]
             if all(hashes) and len(set(hashes)) < 2:
                 raise ValueError('A visible change cannot be supported by byte-identical image evidence')

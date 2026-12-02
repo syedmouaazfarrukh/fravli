@@ -126,6 +126,7 @@ with sync_playwright() as pw:
     assert not mutations, 'Choosing the preferred Anthropic profile must not start work'
 
     page.goto(BASE + '/studio/reviews/' + REVIEW_ID, wait_until='networkidle')
+    page.get_by_role('tab', name='Coverage', exact=True).click()
     expect(page.get_by_role('status').filter(has_text='AI suggestion(s) were omitted')).to_be_visible()
     expect(page.get_by_role('heading', name='owned-multimodal-sample.mp4')).to_be_visible()
     expect(page.locator('.review-caution').filter(has_text='48 of 175')).to_contain_text('retained 1 of 2')
@@ -135,6 +136,7 @@ with sync_playwright() as pw:
     story = page.locator('.issue-card').filter(has_text=ISSUES[0]['description'])
     audio = page.locator('.issue-card').filter(has_text=ISSUES[1]['description'])
 
+    page.get_by_role('tab', name='Findings', exact=False).click()
     story.locator('.issue-select').click()
     seeked(page, 2)
     expect(story.locator('.text-evidence')).to_contain_text('Automatic transcript')
@@ -152,8 +154,8 @@ with sync_playwright() as pw:
     seeked(page, 3)
 
     transcript = page.locator('.transcript-details')
-    transcript.locator('summary').click()
-    expect(transcript).to_have_attribute('open', '')
+    page.get_by_role('tab', name='Transcript', exact=True).click()
+    expect(transcript).to_be_visible()
     expect(transcript).to_contain_text('Speech recognition can make mistakes.')
     expect(transcript).to_contain_text('not a verified script')
     transcript.get_by_role('button').filter(has_text=SECOND_TEXT).click()
@@ -162,30 +164,78 @@ with sync_playwright() as pw:
     seeked(page, 1)
 
     coverage = page.locator('.coverage-details')
-    expect(coverage).to_have_attribute('open', '')
+    page.get_by_role('tab', name='Coverage', exact=True).click()
+    expect(coverage).to_be_visible()
     for category, status in [('Audio', 'Partial'), ('Story', 'Partial'), ('Lip Sync', 'Unsupported')]:
         row = coverage.locator('.coverage-row').filter(has=page.get_by_text(category, exact=True))
         expect(row).to_contain_text(status)
     assert not [path for path in requests if path.startswith('/api/evidence/')], 'Text evidence must never request image endpoints'
     page.screenshot(path=str(OUTPUT / 'multimodal-desktop.png'), full_page=True, animations='disabled')
 
+    # Both working surfaces are above the fold at a laptop viewport.
+    page.set_viewport_size({'width': 1440, 'height': 900})
+    page.get_by_role('tab', name='Findings', exact=False).click()
+    page.evaluate('window.scrollTo(0,0)')
+    bounds = page.locator('.review-layout').bounding_box()
+    assert bounds['y'] < 390 and bounds['y'] + bounds['height'] < 900, bounds
+    page.screenshot(path=str(OUTPUT / 'workspace-desktop.png'), animations='disabled')
+    page.get_by_role('tab', name='Findings', exact=False).focus()
+    page.keyboard.press('ArrowRight')
+    expect(page.get_by_role('tab', name='Transcript')).to_be_focused()
+    expect(page.get_by_role('tab', name='Transcript')).to_have_attribute('aria-selected', 'true')
+    page.keyboard.press('End')
+    expect(page.get_by_role('tab', name='Coverage')).to_be_focused()
+    page.get_by_label('Shared demo allowance', exact=True).click()
+    expect(page.get_by_label('Allowance breakdown')).to_be_visible()
+    page.get_by_label('Refresh demo allowance').click()
+    page.keyboard.press('Escape')
+    expect(page.get_by_label('Allowance breakdown')).not_to_be_visible()
+    expect(page.get_by_label('Shared demo allowance', exact=True)).to_be_focused()
+    page.get_by_role('button', name='Dark theme', exact=True).click()
+    page.screenshot(path=str(OUTPUT / 'workspace-dark.png'), animations='disabled')
+    page.get_by_role('button', name='Light theme', exact=True).click()
+    page.locator('.review-panel-body').evaluate('(el)=>el.scrollTop=el.scrollHeight')
+    page.get_by_role('tab', name='Transcript').click()
+    assert page.locator('.review-panel-body').evaluate('(el)=>el.scrollTop') == 0
+    page.locator('.marker').first.click()
+    expect(page.get_by_role('tab', name='Findings', exact=False)).to_have_attribute('aria-selected','true')
+    seeked(page, 2)
+    page.get_by_role('tab', name='Coverage').click()
+    page.set_viewport_size({'width':1366,'height':768})
+    page.evaluate('window.scrollTo(0,0)')
+    small_bounds=page.locator('.review-layout').bounding_box()
+    assert small_bounds['y']+small_bounds['height'] < 768, small_bounds
     page.set_viewport_size({'width': 320, 'height': 844})
     expect(page.get_by_role('button', name='Open navigation')).to_be_visible()
     expect(page.locator('aside.sidebar')).to_have_attribute('inert', '')
     page.wait_for_function('document.querySelector("aside.sidebar").getBoundingClientRect().right <= 0')
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'Mobile layout overflows'
+    page.get_by_role('tab', name='Findings', exact=False).click()
+    audio.locator('.issue-select').click()
     expect(audio.locator('.text-evidence')).to_contain_text(AUDIO_TEXT)
+    page.get_by_role('tab', name='Transcript', exact=True).click()
     transcript.get_by_role('button').filter(has_text=SECOND_TEXT).click()
     seeked(page, 5)
     page.screenshot(path=str(OUTPUT / 'multimodal-mobile.png'), full_page=True, animations='disabled')
 
     REVIEW['usage']['verification'].update(status='unavailable',error_code='provider_credits_exhausted')
     page.reload(wait_until='networkidle')
+    page.get_by_role('tab', name='Coverage', exact=True).click()
     expect(page.locator('.review-caution').filter(has_text='48 of 175')).to_contain_text('no usable credit')
     REVIEW['usage']['verification'].update(status='not_needed',error_code=None)
     page.reload(wait_until='networkidle')
+    page.get_by_role('tab', name='Coverage', exact=True).click()
     expect(page.locator('.review-caution').filter(has_text='48 of 175')).to_contain_text('does not establish')
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    REVIEW['issues'] = []
+    ISSUES.clear()
+    page.set_viewport_size({'width': 1440, 'height': 900})
+    page.reload(wait_until='networkidle')
+    expect(page.get_by_text('No findings retained', exact=True)).to_be_visible()
+    page.screenshot(path=str(OUTPUT / 'workspace-empty.png'), animations='disabled')
+    page.get_by_role('button', name='Explore coverage').click()
+    expect(page.get_by_role('tab', name='Coverage')).to_have_attribute('aria-selected','true')
+    expect(page.get_by_role('tab', name='Coverage')).to_be_focused()
     assert not mutations, mutations
     assert not unexpected, unexpected
     assert not errors, errors

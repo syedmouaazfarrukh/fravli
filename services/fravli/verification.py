@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import Field, StrictBool, field_validator
 
-from .common import Issue, StrictModel
+from .common import Issue, StrictModel, image_evidence
 
 VISUAL_CATEGORIES = frozenset({'character_consistency', 'continuity', 'visual_defect'})
 COMPARISON_CATEGORIES = frozenset({'character_consistency', 'continuity'})
@@ -69,7 +69,7 @@ def select_verification(candidates, prepared, limit=MAX_IMAGES):
     if type(limit) is not int or not 1 <= limit <= MAX_IMAGES:
         raise ValueError('Verification image limit must be between 1 and 24')
     visual = _visual_candidates(candidates)
-    frames = prepared['evidence']
+    frames = image_evidence(prepared)
     by_id = {}
     for frame in frames:
         if (not isinstance(frame.get('id'), str) or not frame['id']

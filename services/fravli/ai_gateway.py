@@ -11,8 +11,8 @@ from fastapi import FastAPI, HTTPException, Request
 from pydantic import Field
 
 from .common import (MEDIA_STORE_URL, ORCHESTRATOR_URL, Issue, StrictModel, authorize,
-                     media_headers, profiles, rpc, validate_issues, visual_verification_enabled)
-from . import errors, openrouter, anthropic, verification
+                     media_headers, profiles, rpc, validate_issues, visual_verification_enabled, image_evidence)
+from . import errors, openrouter, anthropic, verification, episode
 from .sampling import choose_evidence
 
 app = FastAPI(title='Fravli AI gateway', docs_url=None, redoc_url=None)
@@ -42,12 +42,12 @@ def health():
 @app.get('/v1/capabilities')
 def capabilities(request: Request):
     authorize(request,'ai')
-    return {'profiles':profiles(),'input':['sampled_images', 'timestamped_transcript'],'audio':False,'native_video':False,
+    return {'profiles':profiles(),'input':['sampled_images', 'timestamped_transcript', 'bounded_dense_images', 'source_audio'],'audio':True,'native_video':False,
             'validated_lip_sync':False,'capabilities_validated_on_live_account':False,
-            'provider_files':'Inline image requests only; no managed provider file uploads.'}
+            'provider_files':'Inline image/audio requests for the episode profile; no managed provider file uploads.'}
 
 
-def gather(body, limit, selected=None):
+def gather(body, limit, selected=None, max_bytes=10*1024*1024):
     chosen = (selected if selected is not None else choose_evidence(
         body.prepared['evidence'], limit, body.prepared.get('scene_timestamps_ms')))
     if len(chosen) > limit:
@@ -66,13 +66,35 @@ def gather(body, limit, selected=None):
                 result.raise_for_status()
                 for chunk in result.iter_bytes(65536):
                     total+=len(chunk)
-                    if total>10*1024*1024:
+                    if total>max_bytes:
                         raise HTTPException(413,'Evidence batch exceeds inline request byte limit')
                     if time.monotonic()-started>60:
                         raise HTTPException(504,'Evidence fetch exceeded its deadline')
                     content.extend(chunk)
             images.append((item,base64.b64encode(content).decode()))
     return images
+
+
+def gather_audio(body):
+    key=body.prepared.get('audio_key')
+    if not key:
+        return None
+    if body.prepared.get('episode_evidence_version') != 1 or not key.startswith(body.asset_id+'/'):
+        raise HTTPException(422,'Invalid episode audio evidence')
+    content=bytearray()
+    started=time.monotonic()
+    with httpx.Client(timeout=30,trust_env=False) as client:
+        with client.stream('GET',MEDIA_STORE_URL+'/v1/objects/'+key,headers=media_headers(body.media_token)) as response:
+            response.raise_for_status()
+            for chunk in response.iter_bytes(65536):
+                content.extend(chunk)
+                if len(content)>8*1024*1024 or time.monotonic()-started>60:
+                    raise HTTPException(413,'Audio evidence exceeds its bounded transfer limit')
+    import io, wave
+    with wave.open(io.BytesIO(content),'rb') as wav:
+        if (wav.getnchannels(),wav.getsampwidth(),wav.getframerate(),wav.getcomptype()) != (1,2,16000,'NONE') or wav.getnframes()>3840000:
+            raise HTTPException(422,'Invalid source-aligned audio format')
+    return base64.b64encode(content).decode()
 
 
 def story_context(body):
@@ -168,7 +190,7 @@ def analyze(body: Analysis,request: Request):
     available=next((p for p in profiles() if p['id']==body.profile_id and p['available']),None)
     if not available:
         raise HTTPException(422,'Live inference profile is disabled or unconfigured')
-    if body.profile_id not in {'gemini-frames','ollama-vision','openrouter-frames','anthropic-frames'}:
+    if body.profile_id not in {'gemini-frames','ollama-vision','openrouter-frames','anthropic-frames','openrouter-episode'}:
         raise HTTPException(422,'Unknown provider adapter')
     if body.profile_id=='gemini-frames' and (not os.getenv('GEMINI_API_KEY') or float(os.getenv('MODEL_CALL_RESERVATION_USD','2'))<=0):
         raise HTTPException(503,'Gemini needs credentials and a positive configured call reservation')
@@ -181,27 +203,35 @@ def analyze(body: Analysis,request: Request):
         if len({e['id'] for e in evidence}) != len(evidence) or any(
                 type(e['timestamp_ms']) is not int or not 0 <= e['timestamp_ms'] <= duration for e in evidence):
             raise ValueError('Invalid prepared image evidence')
+        episode.validate_manifest(body.prepared, body.asset_id)
         if 'transcript' in body.prepared:
             from .transcript import validate_transcript
             validate_transcript(body.prepared['transcript'], duration)
     except (ValueError, KeyError, TypeError):
         raise HTTPException(422, 'Prepared review evidence is invalid; inference was not started') from None
     # Logical call identity survives a worker retry. An ambiguous call is never automatically repeated.
+    is_episode=body.profile_id=='openrouter-episode'
     prompt_version='ollama-visual-v2' if body.profile_id=='ollama-vision' else 'visual-dialogue-shot-v3'
     call_id=body.review_id+':visual-baseline-v1'
     verify_enabled = visual_verification_enabled(body.profile_id)
-    images=gather(body,8 if body.profile_id=='ollama-vision' else 48 if body.profile_id=='openrouter-frames' else 24)
+    images=(gather(body,48,selected=episode.selected_images(body.prepared),max_bytes=24*1024*1024) if is_episode else
+            gather(body,8 if body.profile_id=='ollama-vision' else 48 if body.profile_id=='openrouter-frames' else 24))
+    audio_data = gather_audio(body) if is_episode else None
+    episode_document = None
+    invalid_categories=set()
+    if is_episode:
+        prompt_version='episode-audio-dense-rubric-v1'
     if body.profile_id == 'anthropic-frames':
         # Counting sends private evidence too; check current ownership before that first transfer.
         rpc('POST', ORCHESTRATOR_URL, f'/v1/stages/{body.stage_id}/heartbeat', 'orchestrator',
             json={'worker': body.worker, 'fence': body.fence})
     # OpenRouter checks metadata; Anthropic counts the actual evidence payload (free, but sent remotely).
-    checked=(openrouter.preflight() if body.profile_id=='openrouter-frames' else
+    checked=(openrouter.preflight(episode=True) if is_episode else openrouter.preflight() if body.profile_id=='openrouter-frames' else
              anthropic.preflight(prompt(body,images), images, Observations) if body.profile_id=='anthropic-frames' else None)
     upper=(checked['upper_usd'] if checked else
            os.getenv('MODEL_CALL_RESERVATION_USD','2') if body.profile_id=='gemini-frames' else '0')
     if verify_enabled:
-        upper = str(Decimal(upper) * 2)  # Both bounded calls admitted before either generation.
+        upper = str(Decimal(upper) + (Decimal('0.12') if is_episode else Decimal(upper)))  # Both bounded calls admitted before either generation.
     # Revalidate the current lease and cancellation state AFTER bounded evidence fetching.
     try:
         admission=rpc('POST',ORCHESTRATOR_URL,'/v1/calls/reserve','orchestrator',json={
@@ -235,13 +265,21 @@ def analyze(body: Analysis,request: Request):
     verification_failed = False
     provider_calls = 1
     try:
-        if body.profile_id=='openrouter-frames':
+        if is_episode:
+            episode_document,usage=openrouter.review(episode.prompt(body.prepared,images),images,episode.EpisodeResponse,checked,audio=audio_data,full_response=True)
+            issues=episode_document['issues']
+        elif body.profile_id=='openrouter-frames':
             issues,usage=openrouter.review(prompt(body,images),images,Observations,checked)
         elif body.profile_id=='anthropic-frames':
             issues,usage=anthropic.review(prompt(body,images), images, Observations, checked)
         else:
             issues,usage=gemini(body,images) if body.profile_id=='gemini-frames' else ollama(body,images)
-        supplied = {**body.prepared, 'evidence': [item for item,_ in images]}
+        selected_ids={item['id'] for item,_ in images}
+        supplied = {**body.prepared, 'evidence': [item for item,_ in images if not item.get('window_id') and not item.get('source_evidence_id')],
+                    'temporal_evidence':[item for item in body.prepared.get('temporal_evidence',[]) if item['id'] in selected_ids],
+                    'detail_evidence':[item for item in body.prepared.get('detail_evidence',[]) if item['id'] in selected_ids]}
+        if is_episode and not audio_data:
+            supplied['audio_key']=None
         if body.profile_id == 'ollama-vision':
             # Preserve the older image-only adapter's fail-closed contract.
             if any(i['category'] in {'audio','story'} for i in issues):
@@ -253,20 +291,21 @@ def analyze(body: Analysis,request: Request):
             accepted, rejected = [], {'unsupported_category': 0, 'invalid_evidence': 0}
             count = len(issues)
             for candidate in issues:
-                if candidate['category'] == 'audio' or (candidate['category'] == 'story' and not story_context(body)):
+                if not is_episode and (candidate['category'] in {'audio','lip_sync'} or (candidate['category'] == 'story' and not story_context(body))):
                     rejected['unsupported_category'] += 1
                     continue
                 try:
                     accepted.extend(validate_issues([candidate], supplied, 'live'))
                 except ValueError:
                     rejected['invalid_evidence'] += 1
+                    invalid_categories.add(candidate['category'])
             issues = validate_issues(accepted, supplied, 'live')
             usage.update(candidates_received=count, rejected_candidates=sum(rejected.values()),
                          rejection_reasons={key:value for key,value in rejected.items() if value})
 
     except (httpx.HTTPError,ValueError,KeyError,IndexError):
         # Reservation remains held, because transport errors do not prove a provider did not charge.
-        if body.profile_id in {'openrouter-frames', 'anthropic-frames'}:
+        if body.profile_id in {'openrouter-frames', 'anthropic-frames', 'openrouter-episode'}:
             raise openrouter.failure('provider_invalid_evidence',
                 'Model output referenced invalid evidence; its reservation remains held.',held=True,status=502) from None
         raise HTTPException(502,'Model request failed or returned invalid evidence; its reservation remains held') from None
@@ -295,9 +334,9 @@ def analyze(body: Analysis,request: Request):
                 verify_images = gather(body, 24, selected=verify_evidence)
                 verify_prompt = verification.verification_prompt(selected, verify_evidence)
                 checked_verify = (anthropic.preflight(verify_prompt, verify_images, verification.VerificationResponse)
-                                  if body.profile_id == 'anthropic-frames' else checked)
+                                  if body.profile_id == 'anthropic-frames' else openrouter.preflight() if is_episode else checked)
                 # Preserve the admitted bound if a provider/configuration changes mid-review.
-                if Decimal(checked_verify['upper_usd']) > Decimal(upper) / 2:
+                if Decimal(checked_verify['upper_usd']) > (Decimal('0.12') if is_episode else Decimal(upper) / 2):
                     raise ValueError('Verification exceeds admitted allowance')
                 rpc('POST', ORCHESTRATOR_URL, f'/v1/stages/{body.stage_id}/heartbeat', 'orchestrator',
                     json={'worker': body.worker, 'fence': body.fence})
@@ -319,6 +358,7 @@ def analyze(body: Analysis,request: Request):
                 verification_error = code if code in errors.MESSAGES else 'provider_invalid_response'
         accepted_ids = {i['id'] for i in accepted_visual}
         issues = [i for i in original_issues if i['category'] not in verification.VISUAL_CATEGORIES or i['id'] in accepted_ids]
+        invalid_categories.update(i['category'] for i in original_issues if i['category'] in verification.VISUAL_CATEGORIES and i['id'] not in accepted_ids)
         omitted = sum(i['category'] in verification.VISUAL_CATEGORIES and i['id'] not in accepted_ids for i in original_issues)
         usage['rejected_candidates'] += omitted
         if omitted:
@@ -347,6 +387,13 @@ def analyze(body: Analysis,request: Request):
                  sampled_frames=len(images),available_frames=len(body.prepared['evidence']),
                  call_id=call_id,prompt_version=prompt_version,story_analyzed=bool(story_context(body)),
                  sampling_version=body.prepared.get('sampler_version', 'uniform-v1'))
+    if is_episode and episode_document:
+        usage.update(episode_review=True, audio_analyzed=bool(audio_data), story_analyzed=True,
+                     rating_rubric_version=episode.RUBRIC_VERSION,
+                     assessments=episode.validate_assessments(episode_document['assessments'],supplied,invalid_categories),
+                     temporal_frames=len(supplied.get('temporal_evidence',[])),detail_frames=len(supplied.get('detail_evidence',[])),
+                     temporal_windows=body.prepared.get('temporal_windows',[]))
+        audit.update(episode_document=episode_document)
     result={'issues':issues,'usage':usage}
     if not verification_failed:
         # Audit is stored only with the internal cached call; public projections use issues/usage.

@@ -15,7 +15,7 @@ from psycopg.types.json import Jsonb
 from pydantic import Field
 
 from .common import (MAX_BYTES, MAX_DURATION, API_URL, ORCHESTRATOR_URL, MEDIA_STORE_URL, TERMINAL, StrictModel,
-                     authorize, capability, coverage, review_coverage, context_evidence, database, digest, log, media_headers, profiles, rpc, uid)
+                     authorize, capability, coverage, review_coverage, context_evidence, image_evidence, database, digest, log, media_headers, profiles, rpc, uid)
 
 from .budget import money, BudgetUnavailable, unavailable_allowance
 from .errors import detail
@@ -81,14 +81,16 @@ def get_review(conn, review_id, session):
 
 def public_review(row):
     prepared = row['prepared']
+    from .episode import public_assessments, RUBRIC_VERSION
     return {'id': str(row['id']), 'asset_id': str(row['asset_id']), 'filename': row['filename'],
             'profile_id': row['profile_id'], 'status': row['status'], 'stage': row['stage'],
             'duration_ms': prepared.get('duration_ms'), 'mode': row['mode'], 'coverage': review_coverage(row['mode'], prepared, row['usage'], row['status']),
             'created_at': row['created_at'].isoformat(), 'updated_at': row['updated_at'].isoformat(),
             'error': row['error'], 'usage': row['usage'], 'issues': row['issues'],
+            'assessments': public_assessments(row['mode'], row['usage'], row['status']), 'rating_rubric_version': RUBRIC_VERSION,
             'media_ready': bool(prepared.get('proxy_key')), 'metadata': {k: prepared[k] for k in ['width','height','rotation','source_start_ms','audio_offset_ms'] if k in prepared},
             'transcript': prepared.get('transcript'), 'audio_analysis': prepared.get('audio_analysis'),
-            'evidence': [{k: e[k] for k in ['id','timestamp_ms','width','height','sha256'] if k in e} for e in prepared.get('evidence', [])] + context_evidence(prepared)}
+            'evidence': [{k: e[k] for k in ['id','timestamp_ms','width','height','sha256'] if k in e} for e in image_evidence(prepared)] + context_evidence(prepared)}
 
 
 def maintenance():
@@ -247,7 +249,7 @@ def demo_budget(session=Depends(owner)):
 
 
 def check_review_allowance(profile, budget):
-    if profile['id'] not in {'openrouter-frames', 'gemini-frames'}:
+    if profile['id'] not in {'openrouter-frames', 'gemini-frames', 'openrouter-episode', 'anthropic-frames'}:
         return
     code = {'expired': 'demo_expired', 'exhausted': 'demo_budget_exhausted',
             'unavailable': 'budget_unavailable'}.get(budget.get('status'))
@@ -330,7 +332,7 @@ def review(body: StartReview, request: Request, session=Depends(owner)):
             if str(old['asset_id']) != body.asset_id or old['profile_id'] != body.profile_id:
                 raise HTTPException(409, 'Idempotency key already identifies a different review request')
             return {'id': str(old['id'])}
-    if profile['id'] in {'openrouter-frames', 'gemini-frames'}:
+    if profile['id'] in {'openrouter-frames', 'gemini-frames', 'openrouter-episode', 'anthropic-frames'}:
         check_review_allowance(profile, read_demo_budget())
     with database() as conn:
         # Serialize admission/idempotency for this owner without locking network operations.
@@ -432,7 +434,7 @@ def evidence(evidence_id: str, request: Request, session=Depends(owner)):
     with database() as conn:
         rows = conn.execute('SELECT r.asset_id,r.prepared FROM product.reviews r JOIN product.assets a ON a.id=r.asset_id WHERE r.owner_id=%s AND NOT a.deleted', (session['id'],)).fetchall()
     for row in rows:
-        for item in row['prepared'].get('evidence', []):
+        for item in image_evidence(row['prepared']):
             if item['id'] == evidence_id:
                 return proxy_media(item['key'], str(row['asset_id']), request)
     raise HTTPException(404, 'Evidence not found')

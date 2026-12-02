@@ -12,6 +12,12 @@ Fravli is a video-review studio in development, starting with short, AI-generate
 
 Latest quality correction: [scene-aware sampling, a separate visual check, and the limits still missing](documents/18-VISUAL-QUALITY-CORRECTION.md). A confirmed false positive prompted this change; no validated accuracy claim is made.
 
+**Latest build:** six clickable category assessment cards, compact top-bar allowance and a tabbed findings panel are implemented. An experimental audio/dense-frame profile and scorer v2 are built, but the first owned live episode-profile call failed output-schema validation; that profile is disabled locally. Remaining shared allowance is $0.12 as of December 2. [Implementation, exact limitations and manual checks](documents/20-EPISODE-ASSESSMENT.md).
+
+Current acceptance audit: [why coverage remains partial, why the latest run retained no findings, and the exact Foxelli scoring/definition-of-done gaps](documents/19-FOXELLI-ACCEPTANCE-AUDIT.md). Quality remains unfinished; capability labels are not benchmark scores.
+
+Local studio layout: demo allowance is available in the top bar; the review panel separates Findings, Transcript and Coverage into tabs. Desktop panels fit the viewport, with detailed notes scrolling inside the panel. This UI change does not alter analysis coverage or accuracy.
+
 ## What we are building
 
 Foxelli's brief calls for a minimal web application that reviews a video without a script, cast list or other input. Each finding needs a timecode, category, one-sentence description and severity (`critical` or `minor`). Selecting it must seek the player to that moment.
@@ -43,8 +49,8 @@ This illustrated inventory shows deployment boundaries; the [architecture contra
 | `studio` | Next.js video-review application at `/studio/*` |
 | `api` | FastAPI uploads, user/session access and product records |
 | `orchestrator` | Durable stage jobs, leases, checkpoints and spend reservations |
-| `media-worker` | FFmpeg probing, source-aligned sampled frames and playback proxies; clips/crops planned for M2 |
-| `review-worker` | Baseline findings and evidence validation; comparisons/independent verification planned for M2 |
+| `media-worker` | FFmpeg probing, source-aligned frames/proxies; experimental dense windows and larger detail frames |
+| `review-worker` | Evidence validation, bounded same-model visual recheck and experimental category assessments |
 | `ai-gateway` | Capability-aware provider adapters and usage accounting |
 | `media-store` | Private streamed objects, authorized internal access and Range reads |
 | `db` | PostgreSQL; separately owned product/workflow schemas and roles |
@@ -87,13 +93,14 @@ Choose models through server-side **review profiles**, not hardcoded model IDs. 
 | Route | Intended use | Constraint |
 |---|---|---|
 | Gemini API / separately configured Vertex AI | Native video/audio context and targeted clips where the selected endpoint supports them | Sampling and modality support must be pinned and tested. [Video documentation](https://ai.google.dev/gemini-api/docs/video-understanding) |
+| OpenRouter episode adapter (experimental, disabled) | Direct audio + context/detail/dense frames + six provisional assessments | $0.44 reservation; first live output failed validation; further live testing blocked by remaining allowance |
 | OpenRouter frame adapter (implemented) | Pinned Gemini Flash Lite sampled-frame baseline | $0.24 review reservation for up to two $0.12 calls under a $2 shared lifetime demo cap; no automatic fallback |
 | OpenAI vision adapter | Timestamped image sequences, paired frames and crops | Image support does not imply video or audio support. [Vision documentation](https://developers.openai.com/api/docs/guides/images-vision) |
 | Anthropic vision adapter | Image comparisons and verification | Validate limits and image handling for the chosen model. [Vision documentation](https://platform.claude.com/docs/en/build-with-claude/vision) |
 | Ollama adapter | Local image-capable models | Needs an actual vision model and enough hardware. [Vision documentation](https://docs.ollama.com/capabilities/vision) |
 | OpenAI-compatible server, such as vLLM | Self-hosted model endpoint | Compatibility of the HTTP API does not guarantee modality compatibility. [Multimodal documentation](https://docs.vllm.ai/en/latest/features/multimodal_inputs/) |
 
-**Current experiment:** use the pinned OpenRouter Gemini Flash Lite frame adapter with a **$2 shared lifetime allowance**, below the accepted **$3 total for all five videos including retries and verification**. The allowance also includes the owned-clip smoke test. Local vision is disabled after repeated bounded failures and excessive memory use. See [allowance configuration and error handling](documents/16-DEMO-ALLOWANCE.md) and the [historical local pilot](documents/14-LOCAL-EVALUATION-PILOT.md). The broader quality pipeline and BYOK remain planned. Native-video and frame-only paths must be evaluated separately. Never silently route private local work to a cloud fallback.
+**Current experiment:** use the pinned OpenRouter Gemini Flash Lite frame adapter with a **$2 shared lifetime allowance**, below the accepted **$3 total for all five videos including retries and verification**. The allowance also includes the owned-clip smoke test. Local vision is disabled after repeated bounded failures and excessive memory use. See [allowance configuration and error handling](documents/16-DEMO-ALLOWANCE.md) and the [historical local pilot](documents/14-LOCAL-EVALUATION-PILOT.md). The experimental episode profile is implemented but not live-validated; BYOK remains planned. Native-video and frame-only paths must be evaluated separately. Never silently route private local work to a cloud fallback.
 
 “Run locally” has two meanings: the app may run locally while using cloud inference, or both app and inference may stay local. The latter requires suitable models for every enabled modality. A text-only model can discuss a transcript but cannot inspect faces or hands. The installed local models have failed the bounded end-to-end smoke test; the local live profile is disabled pending a reliable runtime. The OpenRouter credential passed a metadata-only authentication check; generation outcomes are tracked separately in the allowance runbook.
 
@@ -125,7 +132,7 @@ docker compose -p fravli stop
 
 Change both `FRAVLI_HTTP_PORT` and `APP_ORIGIN` in `.env` if the port is occupied. For a local deployment, both `localhost` and `127.0.0.1` work on the configured scheme/port. Hosted deployments require the exact `APP_ORIGIN`; all writes still require the session CSRF token. Do not stop another project's containers.
 
-The OpenRouter adapter is connected locally under the **$2 shared lifetime allowance**, with $.12 reservations and explicit failures. Local vision remains disabled after memory-pressure failures. The new direct Anthropic adapter is implemented and mock-tested; Foxelli's offered key and account validation are pending. Optional CPU speech runs separately and releases its model after each request. See [audio/story/Anthropic setup and limitations](documents/17-AUDIO-STORY-ANTHROPIC.md) and [spending controls](documents/16-DEMO-ALLOWANCE.md). Default live flags remain false for fresh clones. Provider keys reach only the AI gateway; frames and available transcripts are the cloud input, never strategist labels.
+The OpenRouter adapter is connected locally under the **$2 shared lifetime allowance**, with $.24 frame-review reservations and explicit failures. The disabled experimental episode profile requires $.44, including its bounded visual recheck. Local vision remains disabled after memory-pressure failures. The new direct Anthropic adapter is implemented and mock-tested; Foxelli's offered key and account validation are pending. Optional CPU speech runs separately and releases its model after each request. See [audio/story/Anthropic setup and limitations](documents/17-AUDIO-STORY-ANTHROPIC.md) and [spending controls](documents/16-DEMO-ALLOWANCE.md). Default live flags remain false for fresh clones. Provider keys reach only the AI gateway. Frame profiles send selected images and available transcripts; the experimental episode profile additionally sends direct audio, dense windows and larger detail frames. Strategist labels never enter inference.
 
 Tests and the evaluation CLI are described in [tests/README.md](tests/README.md) and [tools/evals/README.md](tools/evals/README.md). They use the production API; fixture results never count as model accuracy. The [manual test handoff](documents/milestones/M1.md) records current checks and the approval gate.
 

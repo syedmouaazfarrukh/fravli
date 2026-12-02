@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tools.evals.__main__ import run
+from tools.evals.__main__ import run, scoring
 
 
 class RunnerTests(unittest.TestCase):
@@ -54,6 +54,28 @@ class RunnerTests(unittest.TestCase):
             args.output.mkdir()
             with self.assertRaises(FileExistsError):
                 run(args)
+
+    def test_offline_cli_persists_versioned_semantic_and_timing_results(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            predictions = directory / "predictions.json"
+            labels = directory / "labels.jsonl"
+            adjudication = directory / "adjudication.json"
+            output = directory / "score.json"
+            predictions.write_text(json.dumps({"episode_id": "owned_01", "fixture": True, "status": "partial", "predictions": [{"id": "p", "start_ms": 9000}]}))
+            labels.write_text(json.dumps({"episode_id": "owned_01", "note_id": "g", "start_ms": 1000}))
+            adjudication.write_text(json.dumps({"pairs": [{"prediction_id": "p", "note_id": "g", "same_defect": True, "localized": True, "rationale": "Same synthetic event, incorrect timestamp."}]}))
+            args = argparse.Namespace(predictions=predictions, labels=labels, adjudication=adjudication, output=output, tolerance_ms=1000, allow_empty_labels=False)
+            with patch("tools.evals.__main__.ReviewClient") as client, patch("builtins.print"):
+                self.assertEqual(scoring(args), 0)
+            client.assert_not_called()
+            report = json.loads(output.read_text())
+            self.assertEqual(report["schema_version"], 2)
+            self.assertEqual(report["counts"]["S"], 1)
+            self.assertEqual(report["counts"]["T"], 0)
+            self.assertEqual(report["metrics"]["reference_recall"], 1)
+            self.assertTrue(report["fixture"])
+            self.assertEqual(report["predictions_sha256"], hashlib.sha256(predictions.read_bytes()).hexdigest())
 
 
 if __name__ == "__main__":
