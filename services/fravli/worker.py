@@ -1,6 +1,7 @@
 """Media and review runtimes use HTTP contracts, never database credentials."""
 import hashlib
 import json
+import math
 import os
 import re
 import signal
@@ -105,7 +106,7 @@ def prepare(stage, stop):
         _, stderr = execute(['ffmpeg','-nostdin','-hide_banner','-y','-threads','2','-copyts',
                               '-protocol_whitelist','file,pipe','-format_whitelist','mov,matroska,webm','-i',str(source),
                               '-map','0:v:0','-an','-vf',"select='isnan(prev_selected_t)+gte(t-prev_selected_t,0.5)',showinfo,scale=w=960:h=960:force_original_aspect_ratio=decrease",
-                              '-fps_mode','vfr','-frames:v','360','-q:v','3',str(root/'frame-%04d.jpg')], stop)
+                              '-fps_mode','vfr','-frames:v',str(math.ceil(duration * 2) + 1),'-q:v','3',str(root/'frame-%04d.jpg')], stop)
         timestamps = [float(v) for v in re.findall(r'\bn:\s*\d+.*?pts_time:([\d.eE+\-]+)', stderr)]
         paths = sorted(root.glob('frame-*.jpg'))
         if not paths or len(paths) != len(timestamps):
@@ -123,7 +124,7 @@ def prepare(stage, stop):
             stored = store_file(path,key,token)
             evidence.append({'id':eid,'key':key,'timestamp_ms':max(0,min(duration_ms,round((pts-source_start)*1000))),
                              'source_pts_ms':round(pts*1000),'sha256':stored['sha256']})
-        return {'schema_version':1,'extractor_version':'m1-pts-2fps-v1','duration_ms':duration_ms,
+        return {'schema_version':1,'extractor_version':'m1-pts-2fps-v2','duration_ms':duration_ms,
                 'width':width,'height':height,'rotation':rotation,'source_start_ms':round(source_start*1000),
                 'audio_offset_ms':round((float(audio.get('start_time',source_start))-source_start)*1000) if audio else None,
                 'has_audio':bool(audio),'source_sha256':hasher.hexdigest(),'proxy_key':proxy_key,

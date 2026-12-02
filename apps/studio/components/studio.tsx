@@ -40,6 +40,7 @@ export default function Studio({view,reviewId}:{view:View;reviewId?:string}) {
   const [csrf,setCsrf]=useState('');
   const [profiles,setProfiles]=useState<Profile[]>([]);
   const [profile,setProfile]=useState('fixture');
+  const [maxDuration,setMaxDuration]=useState<number|null>(null);
   const [error,setError]=useState('');
   const [loading,setLoading]=useState(true);
   const [file,setFile]=useState<File|null>(null);
@@ -95,9 +96,10 @@ export default function Studio({view,reviewId}:{view:View;reviewId?:string}) {
     (async()=>{
       try {
         const session=await request<{csrf_token:string}>('/session');
-        const result=await request<{profiles:Profile[]}>('/profiles');
+        const result=await request<{profiles:Profile[];limits?:{max_duration_seconds:number}}>('/profiles');
         if(!alive)return;
         setCsrf(session.csrf_token);setProfiles(result.profiles);
+        setMaxDuration(result.limits?.max_duration_seconds??null);
         const first=result.profiles.find(p=>p.available);
         if(first)setProfile(first.id);
         if(view==='library') {const items=await request<{reviews:Review[]}>('/reviews');if(alive)setHistory(items.reviews);}
@@ -229,7 +231,7 @@ export default function Studio({view,reviewId}:{view:View;reviewId?:string}) {
             </section>
             <aside className="setup-card"><div className="section-label"><SlidersHorizontal size={17}/> REVIEW SETUP</div><h2>Choose your lens.</h2><p className="muted">A review profile determines how your video is inspected.</p><label className="field-label" htmlFor="profile">Review profile</label><div className="select-wrapper"><select id="profile" value={profile} disabled={loading||uploading} onChange={e=>{setProfile(e.target.value);uploadIdentity.current=crypto.randomUUID();}}>{loading?<option>Connecting…</option>:profiles.map(p=><option key={p.id} value={p.id} disabled={!p.available}>{p.name}{!p.available?' · Not connected':''}</option>)}</select><ChevronDown size={16}/></div><p className="profile-description">{preferred?.description??'Connecting to the review service.'}</p>
               <div className={`mode-note ${isFixture?'fixture-note':''}`}><Info size={17}/><div><strong>{isFixture?'Fixture preview, no AI analysis':'AI-assisted review'}</strong><p>{isFixture?'Try the complete workflow with clearly labelled sample notes. Findings are illustrative, even when you upload your own video.':'Selected video evidence is sent to the configured model. Review coverage and processing details before continuing.'}</p></div></div>
-              <div className="setup-detail"><span><Clock3 size={15}/> Length</span><strong>Up to 3 minutes</strong></div><div className="setup-detail"><span><Monitor size={15}/> Format</span><strong>Portrait or landscape</strong></div>
+              <div className="setup-detail"><span><Clock3 size={15}/> Length</span><strong>{maxDuration===null?'Operator configured':`Up to ${maxDuration} seconds`}</strong></div><div className="setup-detail"><span><Monitor size={15}/> Format</span><strong>Portrait or landscape</strong></div>
             </aside>
           </div>
           <div className="sample-callout"><div><span className="sample-icon"><Play size={16}/></span><span><strong>Just looking around?</strong> Explore the workflow with our short sample.</span></div><button disabled={loading||uploading||!profiles.some(p=>p.id==='fixture'&&p.available)} onClick={sample}>Try a sample <ArrowRight size={16}/></button></div>

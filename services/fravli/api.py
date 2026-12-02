@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from psycopg.types.json import Jsonb
 from pydantic import Field
 
-from .common import (MAX_BYTES, API_URL, ORCHESTRATOR_URL, MEDIA_STORE_URL, TERMINAL, StrictModel,
+from .common import (MAX_BYTES, MAX_DURATION, API_URL, ORCHESTRATOR_URL, MEDIA_STORE_URL, TERMINAL, StrictModel,
                      authorize, capability, coverage, database, digest, log, media_headers, profiles, rpc, uid)
 
 ORIGIN = os.getenv('APP_ORIGIN', 'http://localhost:18730').rstrip('/')
@@ -222,7 +222,7 @@ def session(request: Request, response: Response):
 
 @app.get('/api/profiles')
 def get_profiles():
-    return {'profiles': profiles()}
+    return {'profiles': profiles(), 'limits': {'max_duration_seconds': MAX_DURATION}}
 
 
 @app.post('/api/assets', status_code=201)

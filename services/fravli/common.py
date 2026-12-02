@@ -27,7 +27,7 @@ ORCHESTRATOR_URL = os.getenv('ORCHESTRATOR_URL', 'http://orchestrator:8000')
 MEDIA_STORE_URL = os.getenv('MEDIA_STORE_URL', 'http://media-store:8000')
 AI_GATEWAY_URL = os.getenv('AI_GATEWAY_URL', 'http://ai-gateway:8000')
 MAX_BYTES = int(os.getenv('MAX_UPLOAD_MB', '300')) * 1024 * 1024
-MAX_DURATION = int(os.getenv('MAX_DURATION_SECONDS', '180'))
+MAX_DURATION = int(os.getenv('MAX_DURATION_SECONDS', '240'))
 
 
 def uid():

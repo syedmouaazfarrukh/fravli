@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException, Request
 from psycopg.types.json import Jsonb
 from pydantic import Field
 
-from .common import (API_URL, TERMINAL, StrictModel, authorize, capability, coverage, database,
+from .common import (API_URL, MAX_DURATION, TERMINAL, StrictModel, authorize, capability, coverage, database,
                      log, rpc, uid, validate_issues)
 
 LEASE_SECONDS = int(os.getenv('LEASE_SECONDS', '90'))
@@ -179,6 +179,15 @@ class Completion(Fence):
     result: dict
 
 
+def validate_media_manifest(result, asset_id):
+    evidence = result.get('evidence', [])
+    if not 0 < result.get('duration_ms', 0) <= MAX_DURATION * 1000 or not evidence or len(evidence) > MAX_DURATION * 2 + 1:
+        raise HTTPException(422, 'Invalid media manifest')
+    expected_prefix = str(asset_id) + '/'
+    if any(not e.get('key','').startswith(expected_prefix) for e in evidence) or not result.get('proxy_key','').startswith(expected_prefix):
+        raise HTTPException(422, 'Cross-asset evidence denied')
+
+
 @app.post('/v1/stages/{stage_id}/complete')
 def complete(stage_id: str, body: Completion, request: Request):
     authorize(request, 'orchestrator')
@@ -187,12 +196,7 @@ def complete(stage_id: str, body: Completion, request: Request):
         job = conn.execute('SELECT * FROM workflow.jobs WHERE id=%s', (stage['job_id'],)).fetchone()
         if stage['kind'] == 'media':
             result = body.result
-            evidence = result.get('evidence', [])
-            if not 0 < result.get('duration_ms', 0) <= 180000 or not evidence or len(evidence) > 400:
-                raise HTTPException(422, 'Invalid media manifest')
-            expected_prefix = str(job['asset_id']) + '/'
-            if any(not e.get('key','').startswith(expected_prefix) for e in evidence) or not result.get('proxy_key','').startswith(expected_prefix):
-                raise HTTPException(422, 'Cross-asset evidence denied')
+            validate_media_manifest(result, job['asset_id'])
             conn.execute("UPDATE workflow.jobs SET prepared=%s,stage='review' WHERE id=%s", (Jsonb(result), job['id']))
             conn.execute("INSERT INTO workflow.stages(id,job_id,kind) VALUES (%s,%s,'review') ON CONFLICT DO NOTHING", (uid(), job['id']))
         else:

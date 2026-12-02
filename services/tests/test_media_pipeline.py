@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from fravli import worker
+from fravli import worker, orchestrator
+from fastapi import HTTPException
 
 
 @pytest.mark.skipif(not shutil.which('ffmpeg'), reason='FFmpeg is required for real decoder tests')
@@ -84,3 +85,42 @@ def test_proxy_keeps_delayed_audio_aligned(tmp_path, monkeypatch):
     floats=struct.unpack('<'+'f'*(len(samples)//4),samples)
     assert max(abs(s) for s in floats[:int(.2*48000)])<0.002
     assert max(abs(s) for s in floats[int(.35*48000):int(.5*48000)])>0.05
+
+
+@pytest.mark.skipif(not shutil.which('ffmpeg'), reason='FFmpeg is required for real decoder tests')
+def test_long_episode_preserves_evidence_after_three_minutes(tmp_path, monkeypatch):
+    """The former 360-frame ceiling silently omitted the end of longer admitted cuts."""
+    source=tmp_path/'long.mp4'
+    subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','testsrc2=size=64x64:rate=2:duration=210',
+                    '-c:v','libx264','-threads','1',str(source)],check=True)
+    original=source.read_bytes()
+    class Stream:
+        def __enter__(self): return self
+        def __exit__(self,*_): pass
+        def raise_for_status(self): pass
+        def iter_bytes(self,size): yield original
+    class Client:
+        def __init__(self,*_,**__): pass
+        def __enter__(self): return self
+        def __exit__(self,*_): pass
+        def stream(self,*_,**__): return Stream()
+    monkeypatch.setattr(worker.httpx,'Client',Client)
+    monkeypatch.setattr(worker,'MAX_DURATION',240)
+    monkeypatch.setattr(worker,'store_file',lambda path,key,token:{'sha256':hashlib.sha256(path.read_bytes()).hexdigest()})
+    stage={'asset_id':'00000000-0000-0000-0000-000000000001','media_token':'unused',
+           'input':{'source_key':'source.bin'},'id':'00000000-0000-0000-0000-000000000002','fence':1}
+    result=worker.prepare(stage,threading.Event())
+    times=[e['timestamp_ms'] for e in result['evidence']]
+    assert result['duration_ms']==210000
+    assert len(times)==420 and times[-1]==209500
+    monkeypatch.setattr(orchestrator,'MAX_DURATION',240)
+    orchestrator.validate_media_manifest(result,stage['asset_id'])
+    with pytest.raises(HTTPException):
+        orchestrator.validate_media_manifest(result,'another-asset')
+    monkeypatch.setattr(orchestrator,'MAX_DURATION',180)
+    with pytest.raises(HTTPException):
+        orchestrator.validate_media_manifest(result,stage['asset_id'])
+    assert times==sorted(set(times))
+    monkeypatch.setattr(worker,'MAX_DURATION',180)
+    with pytest.raises(ValueError,match='180 seconds'):
+        worker.prepare(stage,threading.Event())

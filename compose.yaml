@@ -100,6 +100,7 @@ services:
       INTERNAL_ORCHESTRATOR_TOKEN: ${INTERNAL_ORCHESTRATOR_TOKEN:?Run setup.py}
       MEDIA_SIGNING_KEY: ${MEDIA_SIGNING_KEY:?Run setup.py}
       LEASE_SECONDS: ${LEASE_SECONDS:-90}
+      MAX_DURATION_SECONDS: ${MAX_DURATION_SECONDS:-240}
       REVIEW_BUDGET_USD: ${REVIEW_BUDGET_USD:-2}
       DAILY_BUDGET_USD: ${DAILY_BUDGET_USD:-10}
     depends_on:
@@ -120,7 +121,7 @@ services:
       MEDIA_SIGNING_KEY: ${MEDIA_SIGNING_KEY:?Run setup.py}
       RETENTION_DAYS: ${RETENTION_DAYS:-7}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-300}
-      MAX_DURATION_SECONDS: ${MAX_DURATION_SECONDS:-180}
+      MAX_DURATION_SECONDS: ${MAX_DURATION_SECONDS:-240}
     depends_on:
       db: {condition: service_healthy}
       media-store: {condition: service_healthy}
@@ -134,7 +135,7 @@ services:
     build: {context: ., dockerfile: services/Dockerfile, target: media-worker}
     environment:
       INTERNAL_ORCHESTRATOR_TOKEN: ${INTERNAL_ORCHESTRATOR_TOKEN:?Run setup.py}
-      MAX_DURATION_SECONDS: ${MAX_DURATION_SECONDS:-180}
+      MAX_DURATION_SECONDS: ${MAX_DURATION_SECONDS:-240}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-300}
     depends_on:
       orchestrator: {condition: service_healthy}
