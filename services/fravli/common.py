@@ -110,25 +110,39 @@ def visual_verification_enabled(profile_id):
 
 def profile_allowance(profile_id, env_name):
     from .budget import money, decimal_string
-    amount = money(os.getenv(env_name, '0.12'))
+    default = ('0.24' if profile_id == 'openrouter-frames' and
+               os.getenv('OPENROUTER_MODEL') == 'anthropic/claude-haiku-4.5' else '0.12')
+    amount = money(os.getenv(env_name, default))
     return decimal_string(amount * (2 if visual_verification_enabled(profile_id) else 1))
 
 
 def profiles():
     live = os.getenv('ENABLE_LIVE_AI', 'false').lower() == 'true'
+    router_model = os.getenv('OPENROUTER_MODEL', '')
+    router_names = {'google/gemini-2.5-flash-lite': 'Gemini Flash Lite',
+                    'anthropic/claude-haiku-4.5': 'Claude Haiku 4.5'}
+    router_enabled = live and os.getenv('ENABLE_OPENROUTER', 'false').lower() == 'true'
+    router_available = router_enabled and router_model in router_names
+    episode_enabled = os.getenv('ENABLE_OPENROUTER_EPISODE', 'false').lower() == 'true'
+    episode_supported = router_model == 'google/gemini-2.5-flash-lite'
+    router_reason = ('Live inference is disabled.' if not live else
+                     'OpenRouter is disabled by the operator.' if not router_enabled else
+                     'Select an approved OpenRouter model.' if router_model not in router_names else None)
+    episode_reason = (router_reason or ('The selected OpenRouter model supports frames and transcript, not direct audio.'
+                      if not episode_supported else 'The experimental episode profile is disabled.' if not episode_enabled else None))
     return [
         {'id': 'fixture', 'name': 'Demo fixture', 'description': 'Test the workflow with explicitly simulated findings. No AI or cost.',
          'available': True, 'mode': 'fixture', 'coverage': coverage('fixture')},
         {'id': 'openrouter-episode', 'name': 'Episode review · audio, sequence and ratings',
          'description': 'Sends source-aligned audio, context/detail frames, dense local sequences and transcript to OpenRouter. Six provisional category ratings; no validated sync guarantee.',
-         'available': live and os.getenv('ENABLE_OPENROUTER_EPISODE', 'false').lower() == 'true' and os.getenv('ENABLE_OPENROUTER', 'false').lower() == 'true',
+         'available': router_available and episode_enabled and episode_supported,
          'minimum_allowance_usd': '0.44' if visual_verification_enabled('openrouter-episode') else '0.32',
-         'mode': 'live', 'coverage': coverage('live'), 'reason': None if live else 'Live inference is disabled.'},
+         'mode': 'live', 'coverage': coverage('live'), 'reason': episode_reason},
         {'id': 'openrouter-frames', 'name': 'OpenRouter · frames and dialogue',
-         'description': 'Cloud review using Gemini Flash Lite through OpenRouter. Sampled frames and available automatic transcript leave this device.',
-         'available': live and os.getenv('ENABLE_OPENROUTER', 'false').lower() == 'true' and bool(os.getenv('OPENROUTER_MODEL')),
+         'description': f'Cloud review using {router_names.get(router_model, "an approved model")} through OpenRouter. Sampled frames and available automatic transcript leave this device.',
+         'available': router_available,
          'minimum_allowance_usd': profile_allowance('openrouter-frames', 'OPENROUTER_CALL_RESERVATION_USD'),
-         'mode': 'live', 'coverage': coverage('live'), 'reason': None if live else 'Live inference is disabled by the operator.'},
+         'mode': 'live', 'coverage': coverage('live'), 'reason': router_reason},
         {'id': 'gemini-frames', 'name': 'Gemini · frames and dialogue', 'description': 'Cloud review; sends sampled frames and available automatic transcript to the configured Gemini model.',
          'minimum_allowance_usd': os.getenv('MODEL_CALL_RESERVATION_USD', '2'),
          'available': live and os.getenv('ENABLE_GEMINI', 'false').lower() == 'true' and bool(os.getenv('GEMINI_MODEL')),
@@ -228,8 +242,14 @@ def validate_issues(raw, prepared, mode):
                 raise ValueError('Story findings require transcript and optional image evidence only')
             if not any(evidence[e]['kind'] == 'transcript' and evidence[e]['timestamp_ms'] <= issue.start_ms <= evidence[e]['end_ms'] for e in issue.evidence_ids):
                 raise ValueError('Story finding must start inside referenced transcript dialogue')
-        if issue.category == 'audio' and kinds != {'audio'}:
-            raise ValueError('Audio findings require signal evidence')
+        if issue.category == 'audio':
+            if episode:
+                # Transcript text may localize dialogue, but cannot replace
+                # the direct, source-aligned audio required below.
+                if not kinds <= {'audio', 'transcript'}:
+                    raise ValueError('Episode audio findings require audio and optional transcript evidence only')
+            elif kinds != {'audio'}:
+                raise ValueError('Audio findings require signal evidence')
         if episode and issue.category in {'audio', 'lip_sync'}:
             audio_source = evidence.get('audio-source')
             if ('audio-source' not in issue.evidence_ids or not audio_source

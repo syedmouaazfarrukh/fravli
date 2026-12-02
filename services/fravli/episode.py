@@ -7,7 +7,7 @@ from .sampling import choose_evidence
 
 CATEGORIES = ('character_consistency', 'continuity', 'visual_defect', 'lip_sync', 'audio', 'story')
 RUBRIC_VERSION = 'fravli-editorial-1-to-5-v1'
-ASSESSMENT_POLICY_VERSION = 'findings-aligned-ratings-v2'
+ASSESSMENT_POLICY_VERSION = 'findings-aligned-ratings-v3'
 Category = Literal['character_consistency', 'continuity', 'visual_defect', 'lip_sync', 'audio', 'story']
 
 
@@ -236,7 +236,8 @@ def validate_assessments(raw, prepared, rejected_categories=()):
         if a['category'] in rejected_categories and a['status'] != 'not_assessed':
             reason='A related finding was withheld during evidence checks; the category rating needs reassessment.'
         if reason:
-            a.update(status='not_assessed',score=None,rationale=reason,evidence_ids=[])
+            a.update(status='not_assessed',score=None,rationale=reason,evidence_ids=[],
+                     checks=['Evidence validation attempted; no category conclusion was retained.'])
         a['limitations']=list(dict.fromkeys(['Provisional AI judgment; not human-validated or a Foxelli grade.']+a['limitations']))[:5]
         result.append(a)
     if {a['category'] for a in result} != set(CATEGORIES) or len(result)!=6:
@@ -262,7 +263,8 @@ def align_assessments_with_findings(assessments, retained_issues):
             elif assessment['score'] == 5 and same_category:
                 reason = 'The positive rating conflicts with a retained finding in this category.'
             if reason:
-                assessment.update(status='not_assessed', score=None, rationale=reason, evidence_ids=[])
+                assessment.update(status='not_assessed', score=None, rationale=reason, evidence_ids=[],
+                                  checks=['Rating consistency check attempted; no category conclusion was retained.'])
         result.append(assessment)
     return result
 
