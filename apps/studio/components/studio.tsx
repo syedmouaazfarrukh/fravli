@@ -22,6 +22,7 @@ function allowanceBlock(profile:Profile|undefined,budget:Budget|null):string {
 type Coverage = {category:string;status:string;reason?:string};
 type Issue = {id:string;start_ms:number;end_ms:number;category:string;severity:string;description:string;evidence_ids:string[];reference_ms?:number};
 type Review = {id:string;asset_id:string;filename:string;status:string;stage:string;profile_id:string;mode:string;duration_ms?:number;created_at:string;coverage?:Coverage[];error?:string|{message?:string};usage?:{cost_usd?:number;estimated_cost_usd?:number};media_ready?:boolean;evidence?:{id:string;timestamp_ms:number}[]};
+const availableLiveProfile=(items:Profile[])=>items.find(p=>p.available&&p.id==='openrouter-frames')??items.find(p=>p.available&&p.mode==='live');
 const terminal = new Set(['completed','partial','failed','cancelled']);
 const titles:Record<View,string> = {new:'New review',review:'Review studio',library:'Your library',settings:'Settings'};
 const humanize = (s:string) => s.replaceAll('_',' ').replace(/\b\w/g, c => c.toUpperCase());
@@ -80,7 +81,12 @@ export default function Studio({view,reviewId}:{view:View;reviewId?:string}) {
   const uploadCancelled=useRef(false);
   const pendingAsset=useRef<string|null>(null);
   const uploadIdentity=useRef<string>('');
+  const reviewReadVersion=useRef(0);
+  const currentReviewId=useRef(reviewId);
+  currentReviewId.current=reviewId;
   const preferred=profiles.find(p=>p.id===profile);
+  const liveProfile=availableLiveProfile(profiles);
+  const liveBudgetBlock=allowanceBlock(liveProfile,budget);
   const budgetBlock=allowanceBlock(preferred,budget);
   const refreshBudget=useCallback(async()=>{
     try {const value=await request<Budget>('/demo-budget');setBudget(value);return value;}
@@ -127,7 +133,7 @@ export default function Studio({view,reviewId}:{view:View;reviewId?:string}) {
         if(!alive)return;
         setCsrf(session.csrf_token);setProfiles(result.profiles);
         setMaxDuration(result.limits?.max_duration_seconds??null);
-        const first=result.profiles.find(p=>p.available);
+        const first=availableLiveProfile(result.profiles)??result.profiles.find(p=>p.available);
         if(first)setProfile(first.id);
         if(view==='library') {const items=await request<{reviews:Review[]}>('/reviews');if(alive)setHistory(items.reviews);}
       } catch(e) {if(alive)setError(e instanceof Error?e.message:'Unable to connect to the review service.');}
@@ -138,13 +144,19 @@ export default function Studio({view,reviewId}:{view:View;reviewId?:string}) {
 
   const refreshReview=useCallback(async()=>{
     if(!reviewId)return;
-    const r=await request<Review>(`/reviews/${reviewId}`);
-    setReview(r);
-    if(r.duration_ms)setDuration(r.duration_ms);
-    const result=await request<{issues:Issue[]}>(`/reviews/${reviewId}/issues`);
-    setIssues(result.issues);
-    setSelected(previous=>previous??result.issues[0]?.id??null);
-    return r;
+    const version=++reviewReadVersion.current;
+    const stale=()=>currentReviewId.current!==reviewId||reviewReadVersion.current!==version;
+    try {
+      const r=await request<Review>(`/reviews/${reviewId}`);
+      if(stale())return;
+      setReview(r);
+      if(r.duration_ms)setDuration(r.duration_ms);
+      const result=await request<{issues:Issue[]}>(`/reviews/${reviewId}/issues`);
+      if(stale())return;
+      setIssues(result.issues);
+      setSelected(previous=>previous??result.issues[0]?.id??null);
+      return r;
+    }catch(e){if(!stale())throw e;}
   },[reviewId]);
 
   useEffect(()=>{
@@ -205,6 +217,25 @@ export default function Studio({view,reviewId}:{view:View;reviewId?:string}) {
   async function sample(){
     if(uploading)return;
     try{setError('');const response=await fetch('/studio/demo.mp4');if(!response.ok)throw new Error('Sample video is unavailable. You can upload your own video.');const video=new File([await response.blob()],'fravli-sample.mp4',{type:'video/mp4'});chooseFile(video);setProfile('fixture');await startReview(video,'fixture');}catch(e){setError(e instanceof Error?e.message:'Sample unavailable.');}
+  }
+  async function analyzeExistingUpload(){
+    if(!review||!liveProfile||!csrf||actionBusy)return;
+    const source=review,target=liveProfile;
+    setActionBusy(true);setError('');
+    try {
+      const latest=await refreshBudget();
+      const blocked=allowanceBlock(target,latest);
+      if(blocked)throw new Error(blocked);
+      const result=await request<{id:string}>('/reviews',{method:'POST',headers:{
+        'Content-Type':'application/json','X-CSRF-Token':csrf,
+        // Repeated submissions identify the same conversion, never another paid job.
+        'Idempotency-Key':`fixture-to-ai:${source.id}:${target.id}`,
+      },body:JSON.stringify({asset_id:source.asset_id,profile_id:target.id})});
+      reviewReadVersion.current+=1;
+      setReview(null);setIssues([]);setSelected(null);setDuration(0);
+      router.push(`/reviews/${result.id}`);
+    }catch(e){setError(e instanceof Error?e.message:'AI review could not be started.');}
+    finally{setActionBusy(false);void refreshBudget();}
   }
   function seek(issue:Issue){setSelected(issue.id);if(player.current){player.current.currentTime=issue.start_ms/1000;setCurrentTime(issue.start_ms);}}
   async function cancelReview(){if(!review)return;setActionBusy(true);try{await request(`/reviews/${review.id}/cancel`,{method:'POST',headers:{'X-CSRF-Token':csrf}});await refreshReview();}catch(e){setError(e instanceof Error?e.message:'Could not cancel.');}finally{setActionBusy(false);}}
@@ -278,6 +309,7 @@ export default function Studio({view,reviewId}:{view:View;reviewId?:string}) {
         {view==='review'&&<>
           <div className="review-heading"><div><Link href="/library" className="back-link"><ArrowLeft size={14}/> Library</Link><h1>{review?.filename??'Opening your review…'}</h1><div className="review-meta"><span><Film size={14}/>{duration?time(duration):'Preparing media'}</span><span>·</span><span>{review?.profile_id?humanize(review.profile_id):'Review'}</span>{review&&<Status status={review.status}/>}</div></div><div className="review-actions">{running&&<button className="button secondary small" disabled={actionBusy} onClick={cancelReview}>Cancel review</button>}<button className="icon-button" aria-label="Delete uploaded video" disabled={!review||actionBusy} onClick={()=>setDeleting(true)}><Trash2 size={18}/></button><Link href="/new" className="button secondary small"><Plus size={16}/> New review</Link></div></div>
           {isFixture&&review&&<div className="fixture-banner"><Info size={17}/><strong>Fixture preview</strong><span>These are demonstration notes, not AI findings about your video.</span></div>}
+          {isFixture&&review&&['partial','completed'].includes(review.status)&&liveProfile&&<section className="fixture-upgrade" aria-label="Analyze this upload with AI"><div><strong>Ready for a real AI review?</strong><p>Use this existing upload with {liveProfile.name}. {liveProfile.description}</p>{liveProfile.minimum_allowance_usd&&<small>Sets aside up to {dollars(liveProfile.minimum_allowance_usd)} from the shared demo allowance.</small>}{liveBudgetBlock&&<p role="status">{liveBudgetBlock}</p>}</div><button className="button primary small" disabled={!csrf||actionBusy||Boolean(liveBudgetBlock)} onClick={analyzeExistingUpload}>{actionBusy?<LoaderCircle className="spin" size={16}/>:<ScanEye size={16}/>} Run AI review</button></section>}
           {errorText&&<div className="error-banner" role="alert"><XCircle size={18}/><span>{errorText}</span></div>}
           <div className="review-layout">
             <section className="player-panel" aria-label="Video and timeline"><div className="player-toolbar"><span><Frame size={15}/> SOURCE VIDEO</span><span className="small-label">Fit to canvas</span></div><div className="video-canvas">{canPlay?<><video key={review.asset_id} ref={player} src={`/api/assets/${review.asset_id}/media`} controls preload="metadata" playsInline onTimeUpdate={e=>setCurrentTime(e.currentTarget.currentTime*1000)} onLoadedMetadata={e=>{setDuration(e.currentTarget.duration*1000);setMediaError(false);}} onError={()=>setMediaError(true)} aria-label="Review video"/>{mediaError&&<div className="media-message"><Info size={22}/><p>Playback is not ready or unavailable.<br/>The original media may still be preparing.</p><button className="button secondary small" onClick={()=>{setMediaError(false);player.current?.load();}}>Retry playback</button></div>}</>:<div className="media-message"><LoaderCircle size={30} className="spin"/><p>Preparing your video</p></div>}</div>

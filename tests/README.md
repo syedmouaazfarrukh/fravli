@@ -42,6 +42,8 @@ Run `PYTHONPATH=services python -m pytest services/tests tests --ignore=tests/te
 
 `python tests/browser_allowance.py` uses the localhost gateway with intercepted allowance/profile/error responses. It covers disabled paid actions, free fixture access, before-upload rechecks, cancelling during the allowance request, structured error rendering and 320px layout. It never invokes a provider. The separately authorized owned live test and remaining limitations are in [the allowance runbook](../documents/16-DEMO-ALLOWANCE.md).
 
+`python tests/browser_inference_handoff.py` intercepts every API response and never calls a provider. It checks the connected-AI default without automatic execution, free sample selection, conversion of an existing fixture upload, stable retry identity, late fixture-response isolation, expired allowance, mobile layout and offline fallback. Both real fixture browser suites explicitly select the nonbillable fixture profile even when live AI is enabled.
+
 ## Browser inspection
 
 A portable happy-path check is retained after inspecting the actual rendered DOM:

@@ -18,6 +18,7 @@ with sync_playwright() as playwright:
     page.on('pageerror', lambda error: errors.append(str(error)))
     response = page.goto(base + '/studio/new', wait_until='networkidle')
     assert response.status == 200
+    page.get_by_label('Review profile',exact=True).select_option('fixture')
     page.get_by_label('Choose video file').set_input_files(str(video))
     page.get_by_role('button', name='Start fixture review').click()
     page.wait_for_url('**/studio/reviews/*', timeout=30000)
