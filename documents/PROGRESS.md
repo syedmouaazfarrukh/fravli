@@ -62,10 +62,28 @@ Mo asked to proceed after the next-step handoff. Added `scripts/connect_gemini.p
 
 Validation: all 43 unit/contract/decoder checks passed (47 subtests); eight integration checks skipped because this run did not select the real-stack fixture suite. Six new setup tests cover credential preservation/permissions, invalid input/symlink rejection, noninteractive/echo-fallback refusal, metadata-only HTTP and error redaction. The Docker one-off built successfully and returned the expected `missing_key` / zero generation calls / no uploaded media; all ten running services remained healthy. Independent review found no blockers; its suggestions to reject dot-segment model IDs, require list-valued generation methods and test hidden-input failure were applied. No provider credential is currently configured, no provider request was sent, and no live flags or budgets were changed. M1 remains unclosed; this prepares the existing adapter, not the M2 quality pipeline.
 
+## 2026-11-30: hosting preflight, private corpus and local adapter repair
+
+Mo authorized setup in the existing MARKY project and confirmed a $3 total budget for all five evaluation videos, including retries. Read-only inspection verified project ownership and enabled billing, but not credit balance/expiry. Mo waived waiting for billing-account visibility. No cloud resources, APIs, billing plans or existing MARKY services were changed. Gmail access remains unavailable; the saved correspondence summary uses only the supplied thread.
+
+Prepared five private substitute AI films with source/transformation hashes, three development/two held-out clips and independent provisional references. These are not Foxelli examples or human gold, and their unverified reuse rights preclude public demo inclusion. Paid model access remains disabled. The local-model attempt exposed context truncation and output exhaustion on the installed Qwen3 thinking variant; failed attempts are preserved. Added explicit Ollama context/schema/thinking settings, output-exhaustion rejection and validation against only the frames actually sent. Logical call IDs remain stable across prompt changes.
+
+Independent code review cleared the fixes. Validation: 45 unit/contract/decoder tests and 47 subtests passed; all 8 real API integration tests passed separately; all 10 services healthy. No accuracy claim follows from these tests. The compatible vision-model pilot and measured outcomes are recorded in [the pilot report](14-LOCAL-EVALUATION-PILOT.md). BYOK, durable invite allowances, campaign spend enforcement and hosted release remain planned in [the provider plan](12-PROVIDER-AND-DEMO-PLAN.md) and [hosting preflight](13-HOSTING-PREFLIGHT.md). M1 is still unapproved and untagged.
+
+## 2026-12-02: supplied examples, full-cut compatibility and provider checkpoint
+
+Located the supplied example package already in local downloads. Preserved all source files and imported five exact first-annotated cuts into ignored private storage with hashes, probes and raw version-specific notes. The selected cuts retain 95 top-level notes plus one reply. All five are calibration data because their notes have been inspected; notes, bibles and cast references never enter inference. The new [dataset protocol](15-FOXELLI-EVALUATION-PROTOCOL.md) preserves subjective/context-dependent feedback and discloses a pending semantic-versus-timed scorer accounting improvement. [M2 pre-audit](milestones/M2.md) records the next quality steps.
+
+One full cut exceeds the old three-minute limit and includes four later notes. Raised the default to 240 seconds, removed the fixed 360-frame truncation, aligned orchestrator duration/frame bounds and exposed the server limit to the studio. Independent review caught the separate orchestrator guard; it was fixed before runtime validation. All five full cuts now complete fixture processing with 1,549 actual evidence frames total, including the last cut's frame at 209.5 seconds. Findings remain explicitly simulated; this proves no AI accuracy.
+
+Validation: 46 unit/contract/decoder tests and 47 subtests passed; eight real API integration tests passed; the studio production build/type check passed. All ten services are healthy. No fresh browser visual inspection was run for the duration label. Failed Qwen2.5 tests are retained, experimental batch settings reverted, and the model unloaded. Live profiles remain disabled.
+
+Mo paused the direct Gemini key route, then explicitly requested reuse of an existing OpenRouter key. It is saved privately in the ignored owner-readable environment and passed a metadata-only authentication check. No video or generation request was sent. The OpenRouter adapter and cumulative $3 campaign control are still unimplemented; key authentication is not model validation or proof of account credit. No cloud deployment, email, milestone approval or tag. Detailed results are in [the pilot report](14-LOCAL-EVALUATION-PILOT.md).
+
 ## 🔌 Connections needed
 
 | Item | Why pending | Input needed | Test enabled |
 |---|---|---|---|
-| Examples | Not supplied in this attachment | Videos + notes | Real evaluation |
-| Inference | Not configured | Provider/runtime + budget | Real model smoke test |
-| Hosting | Repository selected; application not deployed | Hosting destination | Hosted smoke test |
+| Examples | Received privately; five selected version-note pairs | Human classification/adjudication | Real evaluation after model outputs |
+| Inference | Local candidates failed; OpenRouter credential authentication passed; live flags disabled | OpenRouter adapter/campaign cap or reliable local runtime | Real model smoke test |
+| Hosting | MARKY project verified; application not deployed | HTTPS endpoint, runtime limits and finite release plan | Hosted smoke test |

@@ -2,7 +2,7 @@
 
 > M1 implementation note (2026-11-29): see [current runtime and handoff](milestones/M1.md) and [service contracts](../services/README.md). This document also describes target M2/M3 behavior; implemented sampled-frame baseline, fixture tests and planned quality/release work must remain distinct. Source is currently in `apps/*` and `services/fravli`, with separate container entry points.
 
-Status: proposed. No real benchmark has run. This protocol makes accuracy claims auditable and keeps editorial quality separate from evaluator accuracy.
+Status: general evaluation contract; no real benchmark has completed. For the received multi-version package, the [dataset-specific protocol](15-FOXELLI-EVALUATION-PROTOCOL.md) supersedes the original three-episode split proposal below. This protocol makes accuracy claims auditable and keeps editorial quality separate from evaluator accuracy.
 
 ## Two different questions
 
@@ -115,6 +115,6 @@ The submission write-up is at most one page: architecture rationale; what improv
 
 | Item | Why pending | Input | Verification |
 |---|---|---|---|
-| Gold examples | Not supplied | Three videos + notes | Real metrics and errors |
+| Reference examples | Received privately; notes are not exhaustive defect gold | Version-aligned runs and adjudication | Real metrics and errors |
 | Editorial adjudication | Ambiguous/additional findings need a person | Mo or designated reviewer | Match and actionability audit |
 | Live inference and budget | No model results exist | Approved configuration | Real latency/cost and repeatability |

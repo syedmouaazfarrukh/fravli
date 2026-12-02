@@ -1,13 +1,13 @@
 # Architecture decision register
 
-Updated 2026-11-29. Only explicit user choices are marked accepted. Implementation and validation statuses remain separate.
+Updated 2026-12-02. Only explicit user choices are marked accepted. Implementation and validation statuses remain separate.
 
 | ID | Decision | Status | Reason / next evidence |
 |---|---|---|---|
 | D00 | Product name Fravli; repository `syedmouaazfarrukh/fravli` | Accepted by Mo; repo connected | Existing project decision |
-| D01 | Dedicated GCP VM for initial demo; project chosen later | Accepted by Mo, 2026-11-29; not provisioned | Closest local/hosted parity; confirm project, region and sizing later |
+| D01 | Dedicated GCP VM for initial demo in the selected MARKY project | Accepted by Mo; project verified 2026-11-30, not provisioned | Billing enabled; credit balance/expiry unverified. Mo waived waiting for billing visibility; region/sizing/lifetime still to resolve |
 | D02 | Paid Gemini 3.8 Flash first; optional 3.1 Pro Preview verification experiment | Recommended; not connected | Current documented modalities; compare on real annotated data |
-| D03 | $0.50/review target, $2 admission ceiling, $30 initial experiment allowance | Proposed; spending not authorized by this table | Measure media usage/retries, then agree thresholds |
+| D03 | $3 aggregate API ceiling for the five-video campaign, including retries/verification | Accepted by Mo; lifetime enforcement not implemented | Supersedes the original $30 experiment proposal; daily/per-call caps are insufficient |
 | D04 | Explicit staged pipeline, paired comparisons, crops and verification | Proposed | Ablate each addition against reproduced baseline |
 | D05 | Anonymous session access, seven-day media retention; optional shared demo gate | Proposed | Confirm reviewer workflow and deletion/backup policies |
 | D06 | Orchestrator-owned PostgreSQL leased stages; private filesystem-backed media-store; one active review | Proposed | Restart, stale-writer and storage-pressure tests |
@@ -28,11 +28,23 @@ Mo explicitly authorized implementation after the container/visual blueprint. Te
 
 Implementation choices pending that review: seven-day guest/media lifetime, sampled-image Gemini/Ollama baseline, explicit fixture default, $2 review/$10 daily conservative admission reservations (live disabled), shared Python package with separate service entry points, and the private single-process media store. The $30 experiment proposal is not an active spend authorization. Native video/audio, paired/crop/dense checks, independent verification, hosted access/backup controls and measured provider preflight remain later work. No model accuracy or billing evidence exists yet.
 
+## 2026-11-30: evaluation and hosted-demo direction
+
+Mo authorized a five-video comparison with **$3 total across all five**, including retries and verification. This supersedes the earlier proposed $30 experiment allowance for this campaign. It does not authorize $3 per video, invite, day or provider. Paid providers remain disabled until a validated campaign-wide admission control and key are available. The current daily/per-call controls alone do not implement a lifetime campaign cap.
+
+Five private substitute AI short films were acquired with provenance; they are not Foxelli examples and lack a verified public redistribution license. Three development clips and two unseen clips are separated. Assistant-authored provisional references are frozen before model outputs; these are not strategist gold. Local Qwen3-VL 2B via Ollama is the initial no-provider-fee experiment, with sampled-image coverage only. No automatic cloud fallback.
+
+Mo requested OpenRouter/major-provider BYOK and a small sponsored allowance. The concrete proposed credential, invite and spend boundaries are in [the provider plan](12-PROVIDER-AND-DEMO-PLAN.md); these features are not yet implemented. [Hosting preflight](13-HOSTING-PREFLIGHT.md) records verified access and unknown billing facts.
+
+## 2026-12-02: supplied examples available
+
+Located the example package already downloaded locally. Raw media, notes, series bibles and cast references remain private. Evaluate notes only against their named cut; a latest cut can have no notes or contain fixes. All five supplied episodes are development/calibration data because note snippets have been inspected during preparation. The production baseline receives video-derived evidence only, not strategist notes, bibles or cast references. See [the dataset-specific protocol](15-FOXELLI-EVALUATION-PROTOCOL.md). Substitute clips remain secondary research evidence. No model accuracy claim or milestone closure follows from ingestion.
+
 ## Assumptions to revisit
 
 - Episodes are normally 1–2 minutes, but sample encodings/sizes are unknown; initial upload caps are provisional.
 - Foxelli submission needs no account. Mo requested accounts/library for the broader product; AI editing and versioning remain later phases.
-- Foxelli will supply three annotated examples; no accuracy claim exists while these are missing.
+- The supplied package contains five multi-version episodes, rather than the three examples described in the brief. Use exact version-note pairs as development/calibration data; no claim that these are untouched holdouts.
 - Provider support, price and model availability are checked documentation evidence, not proof of access in Mo's account.
 - The original PDF states three days; the email's precise deadline remains unconfirmed because its attachment-message date was omitted.
 - The first VM is a single point of failure; backups/recovery are required, but high availability is not promised.
@@ -46,4 +58,4 @@ Append the decision's outcome and evidence when accepted. Update linked docs usi
 | Item | Needed decision/input | Verification |
 |---|---|---|
 | Final design choices | Model/budget/access/retention acceptance | M0 handoff |
-| External dependencies | Examples, credentials, GCP project and domain | Live accuracy and deployment tests |
+| External dependencies | Samples and GCP project available; reliable inference, human adjudication and HTTPS destination remain | Live accuracy and deployment tests |

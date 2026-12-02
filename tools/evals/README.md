@@ -63,6 +63,6 @@ This M1 tool establishes an auditable evaluation path. It does not yet freeze pr
 
 | Input | Why pending | Test enabled |
 |---|---|---|
-| Private reference videos/notes | Foxelli has not supplied them | Real matching and recall |
+| Private reference videos/notes | Received; kept outside inference and public Git | Real matching and recall after adjudication |
 | Human adjudication | Semantics/actionability cannot be inferred from labels alone | Verified matches/additional findings |
 | Model access and budget | Initial profile is fixture-only | Live accuracy/cost/speed |

@@ -1,5 +1,8 @@
 # First live review
 
+> **Campaign status, 2026-12-02:** Mo has asked to hold off on the API-key route while resolving local inference. The enablement settings below are an earlier single-review procedure, not authorization or adequate enforcement for the accepted $3 lifetime five-video campaign. Do not execute paid steps for that campaign until its cumulative admission control is implemented and the provider route is resumed. Key storage/metadata checks alone never enable inference. See [the current provider plan](12-PROVIDER-AND-DEMO-PLAN.md).
+
+
 The Gemini sampled-frame adapter is implemented. This procedure connects an operator's account and tests that adapter through the real pipeline. It does not establish review accuracy, complete video/audio coverage, or M1 manual acceptance.
 
 ## 1. Add the key privately
@@ -67,5 +70,5 @@ After the pilot, disable new live reviews by setting `ENABLE_LIVE_AI=false` and 
 | Item | Current gap | Verification enabled |
 |---|---|---|
 | Gemini key/account | No key configured at handoff | Metadata access, then real adapter smoke test |
-| Pilot spending agreement | $2 reservation / $2 daily limit recommended, not enabled | One admitted paid review |
+| Campaign spending enforcement | $3 aggregate accepted; lifetime control unimplemented and API route on hold | Paid review only after controls and route are resolved |
 | Foxelli episodes and notes | Not received | Human-scored accuracy and timecode evaluation |

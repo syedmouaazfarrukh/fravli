@@ -30,6 +30,10 @@ The real-stack suite explicitly skips without `FRAVLI_TEST_VIDEO`; a skipped sui
 
 Local-origin regression: run the browser smoke separately with `FRAVLI_BASE_URL=http://localhost:18730` and `FRAVLI_BASE_URL=http://127.0.0.1:18730`. Run these sequentially because the application intentionally has one upload slot. Both must upload successfully; foreign origins, other ports and invalid CSRF tokens must still fail. `test_browser_origins.py` also checks that hosted deployments receive no automatic loopback aliases.
 
+## Local vision adapter regression
+
+`tests/test_ai_boundary.py` now also checks the explicit local-model context/output settings, schema grounding, exhausted-output rejection, stable logical call identity and rejection of real-but-unsampled evidence without settlement or automatic retry. These mocked checks do not establish model quality. Actual pilot attempts and failures are recorded in [the local pilot](../documents/14-LOCAL-EVALUATION-PILOT.md).
+
 ## Browser inspection
 
 A portable happy-path check is retained after inspecting the actual rendered DOM:
@@ -68,7 +72,7 @@ Use a dedicated deterministic worker pause/failpoint for cancellation/recovery r
 
 ## Manual gate
 
-The master records build, tests, independent review findings and remaining limitations in the milestone handoff. Mo tests the exact local URL before the milestone can be marked approved. Missing reference videos and provider access remain separate from fixture plumbing success.
+The master records build, tests, independent review findings and remaining limitations in the milestone handoff. Mo tests the exact local URL before the milestone can be marked approved. Reference videos are available privately; reliable live inference and human adjudication remain separate from fixture plumbing success.
 
 
 Targeted fixture UI regressions (controlled paired evidence, delete failure and review-creation cancellation): `python tests/browser_regressions.py`. This uses the same Playwright installation and `FRAVLI_BASE_URL` as the smoke test.
@@ -78,5 +82,5 @@ Targeted fixture UI regressions (controlled paired evidence, delete failure and 
 | Input | Why pending | Test enabled |
 |---|---|---|
 | Manual review | Local automated checks passed; Mo has not accepted M1 | Human UI and native-player validation |
-| Foxelli media and labels | No real reference annotations available | Accuracy and timing evaluation |
+| Foxelli media and labels | Received privately; model results/adjudication pending | Accuracy and timing evaluation |
 | Explicit model access/budget | Fixture mode never invokes a model | Live inference, usage and latency |

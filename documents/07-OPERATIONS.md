@@ -14,7 +14,7 @@ Fixture mode requires no model or key. All M1 reviews are partial; fixture findi
 
 For native Ollama on Docker Desktop, the default endpoint is `http://host.docker.internal:11434`; Compose also supplies the Linux host-gateway mapping. Download an image-capable model separately and size its hardware independently. Hosted local inference means a model server reachable from the chosen VM, not the reviewer's laptop. Live modality, outbound privacy and billing checks remain pending.
 
-Local limits: 300 MB upload, 180 seconds, 25 active assets per session, one upload slot, one active review and ten queued; a review deadline is 15 minutes. CPU, memory and scratch-space limits are declared in Compose. The decoder validates actual media after upload. Budget reservations are conservative operator estimates, not a proven invoice cap. Ambiguous provider calls are not automatically repeated; usage and unknown costs remain explicit.
+Local limits: 300 MB upload, 240 seconds, 25 active assets per session, one upload slot, one active review and ten queued; a review deadline is 15 minutes. CPU, memory and scratch-space limits are declared in Compose. The decoder validates actual media after upload. Budget reservations are conservative operator estimates, not a proven invoice cap. Ambiguous provider calls are not automatically repeated; usage and unknown costs remain explicit.
 
 Seven-day retention currently deletes original/derived media through durable cleanup. PostgreSQL issue/metadata and tombstone records remain. Clearing a browser cookie loses guest access; accounts are future work. Asset deletion revokes new reads immediately and retries storage cleanup. Cancellation prevents new model admission and stale publication but cannot undo an already dispatched provider request. Orphan collection, metadata purge and backup retention remain planned.
 
@@ -41,6 +41,8 @@ Normal stop retains volumes; `down -v` is destructive and is not a normal shutdo
 The local milestone records actual integration/recovery/browser evidence separately from live inference and release acceptance. A fresh checkout still needs the initial image/dependency downloads; no host app dependencies are required. A clean release on Linux/AMD64, hosted abuse controls, backups/restoration and live model cost tests are gates for M3.
 
 ## GCP deployment
+
+2026-11-30: Mo selected the existing MARKY GCP project. Read [the measured hosting preflight](13-HOSTING-PREFLIGHT.md) before provisioning: billing is enabled, but remaining credit and eligibility are not visible to the current account. Existing MARKY resources must remain separate.
 
 ### Selected initial topology
 
@@ -132,7 +134,7 @@ This is a future architecture decision, not part of the first VM delivery. Migra
 
 | Item | Why pending | Input | Verification |
 |---|---|---|---|
-| GCP project | Mo will choose later | Project/region/billing and permissions | Provisioning and hosted smoke test |
+| GCP region/lifetime | Project selected; credit details inaccessible but visibility waived | Region/lifetime and dated resource estimate | Provisioning and hosted smoke test |
 | Domain | Not purchased | Domain/subdomain and DNS control | HTTPS |
 | Provider key/budget | No live setup | Approved live configuration | Full hosted review |
 | Retention/access | Proposed | Operator decision | Session isolation and deletion/restore checks |

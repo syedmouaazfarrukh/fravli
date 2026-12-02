@@ -2,7 +2,7 @@
 
 > M1 implementation note (2026-11-29): see [current runtime and handoff](milestones/M1.md) and [service contracts](../services/README.md). This document also describes target M2/M3 behavior; implemented sampled-frame baseline, fixture tests and planned quality/release work must remain distinct. Source is currently in `apps/*` and `services/fravli`, with separate container entry points.
 
-Status: design work authorized; application implementation has not started. Mo selected a dedicated VM in a GCP project to be chosen later and asked the architect to recommend inference and budget settings.
+Status: M1 local foundation is implemented and awaiting manual acceptance. Mo selected the existing MARKY GCP project on 2026-11-30 and authorized hosting/provider/evaluation preparation. Exact credit eligibility and hosted release remain unverified; see [hosting preflight](13-HOSTING-PREFLIGHT.md) and [provider/demo plan](12-PROVIDER-AND-DEMO-PLAN.md).
 
 ## Milestones
 
@@ -15,7 +15,7 @@ Status: design work authorized; application implementation has not started. Mo s
 | M4 | Requested creator accounts/signup, persistent library, account/theme settings and optional hook/pacing coaching | Auth/session ownership transition, isolation, account recovery and calibrated human rubric; Foxelli guest flow still usable |
 | M5 | Research and scope assisted editing; implement only accepted reversible edit types | Preserve original, preview derived version, time mapping, provenance, undo and bounded spend; no unsupported repair claims |
 
-The original three-day target is conditional and applies to the Foxelli submission slice, not this expanded roadmap. Ten runtime services require more contract and recovery work than the former single-worker design. Re-estimate after M1 and the arrival of real sample files; do not promise the full product in three days. Missing samples prevent meaningful accuracy tuning, though deterministic ingestion and UI work can proceed. Manual gates consume calendar time. Do not hide accuracy gaps with UI polish.
+The original three-day target is conditional and applies to the Foxelli submission slice, not this expanded roadmap. Ten runtime services require more contract and recovery work than the former single-worker design. Re-estimate after M1 and the arrival of real sample files; do not promise the full product in three days. The supplied examples are now available for version-aligned evaluation; reliable inference and adjudication remain the next evidence gates. Manual gates consume calendar time. Do not hide accuracy gaps with UI polish.
 
 ## Agent team and ownership
 
@@ -78,6 +78,6 @@ Before implementation, present the concrete blueprint and remaining choices. Onc
 | Input | Why pending | Enables |
 |---|---|---|
 | M1 manual acceptance | Build authorized and implemented; Mo has not tested it yet | Milestone closure |
-| Annotated examples | Not supplied | M2 accuracy evidence |
+| Annotated examples | Received privately; version-specific evaluation preparation underway | M2 accuracy evidence after real runs/adjudication |
 | Inference access/spend | Recommended, not connected | Live baseline and evals |
-| GCP project/domain | Deferred by Mo | M3 deployment |
+| GCP billing visibility/domain | Project selected; remaining credit and HTTPS destination unverified | M3 deployment |

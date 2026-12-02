@@ -6,9 +6,9 @@
 
 Fravli is a video-review studio in development, starting with short, AI-generated drama episodes and growing into a workspace for creators. Upload an episode, receive evidence-backed notes, and click each note to inspect the relevant moment.
 
-> **M1 implementation, 2026-11-29.** The local containerized application is built and tested; manual acceptance and live-provider validation remain pending. Fixture mode runs without a model key and clearly labels simulated findings. Gemini/Ollama frame adapters are implemented but have not been validated with live inference. No real accuracy result or hosted deployment exists. [M1 handoff and current evidence](documents/milestones/M1.md). The visual PDF remains the architecture/design reference.
+> **Status, 2026-12-02.** The local containerized application is built and tested; manual acceptance and live-provider validation remain pending. Fixture mode runs without a model key and clearly labels simulated findings. Gemini/Ollama frame adapters are implemented but have not been validated with live inference. No real accuracy result or hosted deployment exists. [M1 handoff and current evidence](documents/milestones/M1.md). The visual PDF remains the architecture/design reference.
 
-[Visual blueprint PDF](documents/Fravli-Blueprint.pdf) · [Product vision](documents/10-PRODUCT-VISION.md) · [Architecture](documents/02-ARCHITECTURE.md) · [Models and stack](documents/03-TECH-STACK.md) · [Evaluation](documents/06-EVALUATION.md) · [Local/GCP runbook](documents/07-OPERATIONS.md) · [Implementation plan](documents/04-IMPLEMENTATION-PLAN.md) · [Research and skills](documents/09-RESEARCH-AND-SKILLS.md)
+[Visual blueprint PDF](documents/Fravli-Blueprint.pdf) · [Product vision](documents/10-PRODUCT-VISION.md) · [Architecture](documents/02-ARCHITECTURE.md) · [Models and stack](documents/03-TECH-STACK.md) · [Evaluation](documents/06-EVALUATION.md) · [Local/GCP runbook](documents/07-OPERATIONS.md) · [Hosting preflight](documents/13-HOSTING-PREFLIGHT.md) · [BYOK and guest-review plan](documents/12-PROVIDER-AND-DEMO-PLAN.md) · [Implementation plan](documents/04-IMPLEMENTATION-PLAN.md) · [Research and skills](documents/09-RESEARCH-AND-SKILLS.md)
 
 ## What we are building
 
@@ -24,7 +24,7 @@ Foxelli's brief calls for a minimal web application that reviews a video without
 
 The first Foxelli delivery needs no signup. Mo’s expanded product direction adds a branded light/dark studio, a separate marketing site, and later accounts, a persistent library and creator coaching. AI editing and version management come later; evidence quality remains the first delivery priority. An empty issue list means **no verified findings under the recorded coverage**, not proof that the video is flawless.
 
-The brief assigns 40% to issues found, 25% to false positives, 15% to approach, 10% to timecodes, and 10% to cost/speed. Its reported roughly 20% baseline is Foxelli's result, not a benchmark we have reproduced. The three annotated example episodes have not been provided; their two unseen assessment episodes must remain unseen during development. The original brief is retained locally in ignored `source/`.
+The brief assigns 40% to issues found, 25% to false positives, 15% to approach, 10% to timecodes, and 10% to cost/speed. Its reported roughly 20% baseline is Foxelli's result, not a benchmark we have reproduced. The supplied example package is now available privately. It contains five episodes with multiple cuts and version-specific strategist notes; the [dataset-specific protocol](documents/15-FOXELLI-EVALUATION-PROTOCOL.md) governs evaluation. These supplied examples are development/calibration data. Any separate unseen assessment episodes remain external holdouts. The original brief is retained locally in ignored `source/`.
 
 ## Container architecture
 
@@ -90,9 +90,9 @@ Choose models through server-side **review profiles**, not hardcoded model IDs. 
 | Ollama adapter | Local image-capable models | Needs an actual vision model and enough hardware. [Vision documentation](https://docs.ollama.com/capabilities/vision) |
 | OpenAI-compatible server, such as vLLM | Self-hosted model endpoint | Compatibility of the HTTP API does not guarantee modality compatibility. [Multimodal documentation](https://docs.vllm.ai/en/latest/features/multimodal_inputs/) |
 
-**Recommendation:** start with paid `gemini-3.8-flash`, test `gemini-3.1-pro-preview` only as optional targeted verification, and add one local image profile before expanding provider coverage. Proposed budgets: $0.50/review optimization target, $2 admission ceiling, and $30 for initial experiments. These are unmeasured planning limits, not authorization to spend. See [current model/pricing evidence](documents/03-TECH-STACK.md). Native-video and frame-only paths must be evaluated separately. Never silently route private local work to a cloud fallback.
+**Current experiment:** validate the local `qwen2.5vl:3b` image profile first; local attempts and failures are recorded in [the pilot report](documents/14-LOCAL-EVALUATION-PILOT.md). The accepted API budget is **$3 total for all five videos, including retries and verification**, superseding the earlier $30 proposal. Paid inference remains disabled until a key and campaign-wide admission control are available. Earlier Gemini recommendations in [the stack research](documents/03-TECH-STACK.md) are candidates, not validated account access. Native-video and frame-only paths must be evaluated separately. Never silently route private local work to a cloud fallback.
 
-“Run locally” has two meanings: the app may run locally while using cloud inference, or both app and inference may stay local. The latter requires suitable models for every enabled modality. A text-only model can discuss a transcript but cannot inspect faces or hands. The starting model is recommended; no live profile or account access has been validated.
+“Run locally” has two meanings: the app may run locally while using cloud inference, or both app and inference may stay local. The latter requires suitable models for every enabled modality. A text-only model can discuss a transcript but cannot inspect faces or hands. The installed local models have failed the bounded end-to-end smoke test; the local live profile is disabled pending a reliable runtime. Paid account access is unverified.
 
 ## Run locally
 
@@ -109,7 +109,7 @@ docker compose -p fravli up -d --wait
 curl --fail http://localhost:18730/api/health/ready
 ```
 
-Setup creates an ignored, owner-readable `.env` with unique credentials and preserves an existing file. Open **http://localhost:18730** for marketing or **http://localhost:18730/studio/new** for the studio. Select **Try a sample** or upload your own MP4/MOV/WebM (maximum 300 MB, 180 seconds). A real decoder creates playback and timestamped evidence; the default `fixture` profile returns a conspicuously simulated note. Select that note or an evidence time to seek. Library access belongs to this browser's seven-day guest session; clearing cookies loses access. It is not an account or a cross-device library.
+Setup creates an ignored, owner-readable `.env` with unique credentials and preserves an existing file. Open **http://localhost:18730** for marketing or **http://localhost:18730/studio/new** for the studio. Select **Try a sample** or upload your own MP4/MOV/WebM (maximum 300 MB, 240 seconds). A real decoder creates playback and timestamped evidence; the default `fixture` profile returns a conspicuously simulated note. Select that note or an evidence time to seek. Library access belongs to this browser's seven-day guest session; clearing cookies loses access. It is not an account or a cross-device library.
 
 M1 results are always **partial**. Sampled stills cannot establish lip-sync, audio, story or complete motion coverage. Live findings, when enabled, are marked `baseline_unverified`. This is an engineering foundation, not a submission-ready accuracy claim.
 
@@ -122,7 +122,7 @@ docker compose -p fravli stop
 
 Change both `FRAVLI_HTTP_PORT` and `APP_ORIGIN` in `.env` if the port is occupied. For a local deployment, both `localhost` and `127.0.0.1` work on the configured scheme/port. Hosted deployments require the exact `APP_ORIGIN`; all writes still require the session CSRF token. Do not stop another project's containers.
 
-For Gemini, start with `python3 scripts/connect_gemini.py` in your own terminal to store the key without echoing it. Then follow [the first live review guide](documents/11-FIRST-LIVE-REVIEW.md): a metadata-only account check, deliberate provider/budget enablement, and one owned-sample review. Storing a key does not enable inference. For local inference use `ENABLE_OLLAMA=true`, a downloaded image-capable `OLLAMA_MODEL` and the operator-controlled `OLLAMA_BASE_URL`; no cloud fallback occurs. Both routes require a separate live smoke test. Default live flags are false. Provider secrets reach only the AI gateway. M1 sends selected JPEGs, not native video/audio. See [implemented service contracts and limitations](services/README.md).
+The direct Gemini route is on hold. An operator OpenRouter key is now stored privately and passed a metadata-only authentication check; the OpenRouter review adapter and campaign budget enforcement are still planned. The hidden-key helper `scripts/connect_gemini.py` and [earlier connection guide](documents/11-FIRST-LIVE-REVIEW.md) remain available, but its old daily limits do not enforce this campaign’s $3 aggregate ceiling. Implement cumulative admission control before any paid campaign call. Storing a key does not enable inference. For local inference use `ENABLE_OLLAMA=true`, a downloaded image-capable `OLLAMA_MODEL` and the operator-controlled `OLLAMA_BASE_URL`; no cloud fallback occurs. Both routes require a separate live smoke test. Default live flags are false. Provider secrets reach only the AI gateway. M1 sends selected JPEGs, not native video/audio. See [implemented service contracts and limitations](services/README.md).
 
 Tests and the evaluation CLI are described in [tests/README.md](tests/README.md) and [tools/evals/README.md](tools/evals/README.md). They use the production API; fixture results never count as model accuracy. The [manual test handoff](documents/milestones/M1.md) records current checks and the approval gate.
 
@@ -130,7 +130,7 @@ Tests and the evaluation CLI are described in [tests/README.md](tests/README.md)
 
 Foxelli opens the eventual HTTPS link, uploads an episode and inspects results in the browser. They need neither GCP credentials nor local Docker. The demo operator configures the providers and pays the inference costs; no provider key is sent to browser JavaScript.
 
-Validate local platform builds and the release on AMD64, then deploy the tested immutable `linux/amd64` release from Artifact Registry to a dedicated VM with a persistent data disk, a restricted service account, Caddy, backups and application-enforced job/spend limits. Start with one active review. Choose the GCP project, region, VM size, domain and retention window before provisioning. No existing client infrastructure is assumed available.
+Validate local platform builds and the release on AMD64, then deploy the tested immutable `linux/amd64` release from Artifact Registry to a dedicated VM with a persistent data disk, a restricted service account, Caddy, backups and application-enforced job/spend limits. Start with one active review. Mo selected the existing MARKY GCP project. Region, VM size, HTTPS destination and demo lifetime still need a concrete release plan before provisioning. Existing MARKY workloads must remain untouched. Billing-credit visibility is optional per Mo; credits must not be presented as verified or as an inference allowance.
 
 The runbook covers service accounts, TLS, migrations, smoke checks, rollback and cleanup. A separate GPU inference host is an option if self-hosted model performance justifies its cost. “The app is on GCP” does not mean its model must be hosted by Google.
 
@@ -143,7 +143,7 @@ Keep two outputs separate:
 
 The [evaluation protocol](documents/06-EVALUATION.md) defines labels, matching, held-out validation, duplicates, human adjudication, baseline comparisons and reproducible run artifacts. VBench is a useful secondary research reference for video-generation dimensions, but its aggregate scores are not a substitute for matching Foxelli's timecoded notes. [VBench](https://github.com/Vchitect/VBench)
 
-No accuracy figures can be supplied until real annotated samples arrive. Functional fixture tests and injected synthetic defects are useful for engineering checks, but neither proves performance on Foxelli's episodes.
+Real annotated samples are now available; accuracy figures remain pending successful model runs and explicit match/actionability adjudication. Functional fixture tests and injected synthetic defects are useful for engineering checks, but neither proves performance on Foxelli's episodes.
 
 ## Implementation sequence and decisions
 
@@ -158,7 +158,7 @@ No accuracy figures can be supplied until real annotated samples arrive. Functio
 
 The brief's three-day timebox remains a constraint, but ten service boundaries and the expanded product are more work than the original minimal app. Treat a three-day submission as a conditional target for the Foxelli slice, not a promise for the entire roadmap. Keep accounts, coaching and AI editing outside that slice; re-estimate after M1 and sample arrival. Read [the plan](documents/04-IMPLEMENTATION-PLAN.md) for gates and the change checklist.
 
-Mo selected a dedicated GCP VM; the project will be chosen later. The next architecture checkpoint should settle model/profile access, cost and latency limits, sample availability, and retention/access settings. At each checkpoint, update [DECISIONS.md](documents/DECISIONS.md) and [PROGRESS.md](documents/PROGRESS.md), then revise the affected architecture, evaluation and run instructions. M1 implementation is authorized; no build milestone is approved by this document. The [four-agent implementation plan](documents/04-IMPLEMENTATION-PLAN.md#agent-team-and-ownership) assigns a master/integration agent, product builder, marketing builder and independent reviewer. The master follows the nine-step rhythm and stops at the manual-test handoff for Mo’s approval before closing a milestone.
+Mo selected a dedicated GCP VM in the MARKY project. The next checkpoint is reliable inference and version-aligned evaluation, followed by hosted access, cost and retention controls. At each checkpoint, update [DECISIONS.md](documents/DECISIONS.md) and [PROGRESS.md](documents/PROGRESS.md), then revise the affected architecture, evaluation and run instructions. M1 implementation is authorized; no build milestone is approved by this document. The [four-agent implementation plan](documents/04-IMPLEMENTATION-PLAN.md#agent-team-and-ownership) assigns a master/integration agent, product builder, marketing builder and independent reviewer. The master follows the nine-step rhythm and stops at the manual-test handoff for Mo’s approval before closing a milestone.
 
 ## Repository and reusable skill
 
@@ -170,11 +170,13 @@ On this workspace the skill is installed as `$ai-video-app-design`. It can resea
 
 The [research log](documents/09-RESEARCH-AND-SKILLS.md) records primary sources, reviewed skills, exact installed upstream revisions and known limitations. Source PDFs, customer videos, annotations, secrets, private outputs and local continuity files are excluded from Git. No software license has been selected yet; public visibility alone is not a grant of reuse rights.
 
+The [local evaluation pilot](documents/14-LOCAL-EVALUATION-PILOT.md) records adapter failures/fixes and the transition from substitute research clips to the supplied example package. The agreed experiment ceiling is **$3 total**, including retries; hosted visitor allowances are separate.
+
 ## 🔌 Connections needed
 
 | Dependency | Current status / why pending | Needed input | Verification it enables |
 |---|---|---|---|
-| Foxelli examples and notes | Not received | Three paired episodes and annotations | Real recall, precision and timing benchmark |
-| Inference | No live profile configured | Model access, local hardware or provider keys, spend ceiling | Live modality checks, accuracy and cost runs |
-| GCP | Design only | Project/billing owner, region, deployment permission, host sizing | Hosted upload/review/seek and recovery tests |
+| Foxelli examples and notes | Received privately; version alignment and references prepared | Human adjudication after model outputs | Real recall, precision and timing benchmark |
+| Inference | Local attempts failed; OpenRouter key authentication passed; live profiles disabled | OpenRouter adapter and campaign control, or reliable local runtime | Live modality checks, accuracy and cost runs |
+| GCP | MARKY project selected; credit balance/eligibility unverified | Region, demo lifetime and sizing; credit visibility optional | Hosted upload/review/seek and recovery tests |
 | Domain and access | No domain purchased | Domain/subdomain, reviewer access and retention decisions | HTTPS and private media access checks |
