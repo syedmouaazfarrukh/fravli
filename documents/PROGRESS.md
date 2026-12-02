@@ -87,3 +87,11 @@ Mo paused the direct Gemini key route, then explicitly requested reuse of an exi
 | Examples | Received privately; five selected version-note pairs | Human classification/adjudication | Real evaluation after model outputs |
 | Inference | Local candidates failed; OpenRouter credential authentication passed; live flags disabled | OpenRouter adapter/campaign cap or reliable local runtime | Real model smoke test |
 | Hosting | MARKY project verified; application not deployed | HTTPS endpoint, runtime limits and finite release plan | Hosted smoke test |
+
+## 2026-12-02: bounded OpenRouter connection and allowance UX
+
+Mo requested less laptop pressure, reuse of the private OpenRouter connection, an additional spending cap and understandable user errors. Local inference remains disabled after the measured10.6GiB model allocation. Implemented the fixed-route OpenRouter frame adapter, stricter $2 shared lifetime demo allowance ($.20/review, $.12/call), expiry, Decimal/transaction-locked reservations, authenticated allowance API/card, paid-action blocking and safe provider/error messages. The shared provider key’s global limit is unchanged; only the AI gateway receives the credential.
+
+Validation:130 unit/contract checks plus47 subtests; separate real PostgreSQL race/fresh-process persistence test; nine real API tests; studio production/type build; allowance-state and full fixture browser suites. Independent audits cleared error-propagation/cancellation/schema changes. Two owned attempts hit a provider schema-complexity rejection, one response failed validation with its precise substage unrecorded, then the fourth owned clip completed successfully. Full Pydantic bounds remain enforced after the simplified wire schema. Successful reported cost$.0005188; ledger retains$.12 allocated and$.36 held, leaving$1.52. This is live connectivity, not quality benchmarking. [Current contract and manual checks](16-DEMO-ALLOWANCE.md).
+
+M1 is still awaiting explicit manual acceptance; M2 human-adjudicated five-episode evaluation, BYOK/invites and GCP release remain pending. No email, cloud deployment, customer footage upload, other-project shutdown or milestone closure occurred.

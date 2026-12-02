@@ -1,5 +1,8 @@
 # Provider connections and bounded demo plan
 
+> December 2 implementation update: the operator-managed OpenRouter adapter, $2 lifetime allowance and user-facing error states are implemented. Use [the current allowance runbook](16-DEMO-ALLOWANCE.md). BYOK and invite quotas below remain planned; older key/campaign-control gaps and Gemini-only setup instructions are historical.
+
+
 Research/design checkpoint: **2026-11-30**. This is a proposed implementation contract, not a description of deployed features. Source inspected at `a46d8d4`; the tracked working tree was clean before this document. No credentials were read or copied, inference requested, or cloud resources changed for this research.
 
 ## Recommendation and decisions

@@ -59,3 +59,7 @@ Append the decision's outcome and evidence when accepted. Update linked docs usi
 |---|---|---|
 | Final design choices | Model/budget/access/retention acceptance | M0 handoff |
 | External dependencies | Samples and GCP project available; reliable inference, human adjudication and HTTPS destination remain | Live accuracy and deployment tests |
+
+## 2026-12-02 — bounded OpenRouter demo
+
+Mo requested reuse of the existing OpenRouter connection, an additional spending limit, clear provider failures and visible demo allowance. Implement a conservative $2 shared lifetime cap below the previously authorized $3 total evaluation ceiling, $.20 per review and $.12 per pinned OpenRouter call. Preserve the shared key’s global settings. Retain all reservations, including uncertain calls, across restarts. Local Ollama remains disabled due to measured memory pressure and repeated smoke failures. This does not close M1 or authorize an accuracy claim. [Implementation and manual acceptance](16-DEMO-ALLOWANCE.md).

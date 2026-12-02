@@ -1,5 +1,8 @@
 # First live review
 
+> December 2 implementation update: the operator-managed OpenRouter adapter, $2 lifetime allowance and user-facing error states are implemented. Use [the current allowance runbook](16-DEMO-ALLOWANCE.md). BYOK and invite quotas below remain planned; older key/campaign-control gaps and Gemini-only setup instructions are historical.
+
+
 > **Campaign status, 2026-12-02:** Mo has asked to hold off on the API-key route while resolving local inference. The enablement settings below are an earlier single-review procedure, not authorization or adequate enforcement for the accepted $3 lifetime five-video campaign. Do not execute paid steps for that campaign until its cumulative admission control is implemented and the provider route is resumed. Key storage/metadata checks alone never enable inference. See [the current provider plan](12-PROVIDER-AND-DEMO-PLAN.md).
 
 

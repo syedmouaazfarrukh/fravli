@@ -34,6 +34,14 @@ Local-origin regression: run the browser smoke separately with `FRAVLI_BASE_URL=
 
 `tests/test_ai_boundary.py` now also checks the explicit local-model context/output settings, schema grounding, exhausted-output rejection, stable logical call identity and rejection of real-but-unsampled evidence without settlement or automatic retry. These mocked checks do not establish model quality. Actual pilot attempts and failures are recorded in [the local pilot](../documents/14-LOCAL-EVALUATION-PILOT.md).
 
+## OpenRouter allowance regression
+
+Run `PYTHONPATH=services python -m pytest services/tests tests --ignore=tests/test_api_integration.py -q` with the locked service dependencies. `test_openrouter.py` mocks all provider requests: price drift, routing, output limits, simplified wire schema/full local validation, response aliases, safe errors and reservation ordering. `test_demo_budget.py` and `test_public_errors.py` cover Decimal admission, expiry, idempotent replay and error redaction. These tests spend nothing.
+
+`services/tests/test_budget_postgres.py` is opt-in and refuses normal application databases. Create a fresh disposable database named `fravli_budget_test_<suffix>`, set only its DSN in `FRAVLI_TEST_DATABASE_URL`, and run that file. It creates its own schema, races real reservations through the actual admission code and verifies a fresh-process read after settlement/day rollover. It removes its schema; the operator removes the disposable database. Do not point it at production or print credentials.
+
+`python tests/browser_allowance.py` uses the localhost gateway with intercepted allowance/profile/error responses. It covers disabled paid actions, free fixture access, before-upload rechecks, cancelling during the allowance request, structured error rendering and 320px layout. It never invokes a provider. The separately authorized owned live test and remaining limitations are in [the allowance runbook](../documents/16-DEMO-ALLOWANCE.md).
+
 ## Browser inspection
 
 A portable happy-path check is retained after inspecting the actual rendered DOM:

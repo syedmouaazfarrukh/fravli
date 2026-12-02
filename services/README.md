@@ -19,7 +19,7 @@ The actual-decoder test needs FFmpeg installed. Its generated source has a nonze
 - `media_store.py` is the sole media-volume owner. HMAC capabilities bind an asset prefix, allowed operations, expiry and byte limit. Atomic immutable writes verify a requested SHA-256, single byte ranges support playback, and durable tombstones reject late writes after deletion. No storage key or token is exposed as a public URL.
 - `worker.py media` probes the source, checks duration/resolution, creates H.264/AAC playback, and extracts source-PTS frames at approximately 2 fps. Original audio offset is preserved in the proxy. Generated evidence includes source and normalized review timestamps. Source remains immutable.
 - `worker.py review` requests a bounded baseline from `ai_gateway.py`, validates intervals/evidence references/pair requirements and exact duplicates, then submits its fenced result. No worker has database credentials.
-- `ai_gateway.py` supports an explicit fixture adapter, an opt-in Gemini inline-image adapter, and an opt-in Ollama image adapter. Provider keys exist only in this service. Live model access and actual model capability are not yet validated. Cloud inputs are at most 24 sampled JPEGs; Ollama at most eight. No managed provider files are uploaded.
+- `ai_gateway.py` supports an explicit fixture adapter and opt-in OpenRouter, Gemini and Ollama image adapters. Provider keys exist only in this service. OpenRouter passed an owned-clip connectivity test; reviewer accuracy and the other live adapters remain unvalidated. Cloud inputs are at most 24 sampled JPEGs; Ollama at most eight. No managed provider files are uploaded.
 
 ## Public contract
 
@@ -27,6 +27,7 @@ Create a guest session with `GET /api/session` and retain its cookie and returne
 
 | Route | Response / behavior |
 |---|---|
+| `GET /api/demo-budget` | Session-owned view of shared lifetime allowance, decimal strings, held/allocated totals and expiry; no provider wallet balance |
 | `GET /api/profiles` | `{profiles: [...]}` including mode, configured availability and unsupported coverage |
 | `POST /api/assets` | Multipart `file`; `{id, filename, status}`; MP4/MOV/WebM magic, then decoder validation |
 | `POST /api/reviews` | `{asset_id, profile_id}`, `Idempotency-Key`; 202 `{id}`; reuse with changed input is 409 |
@@ -59,3 +60,5 @@ The first release is a local demonstration. Per-session limits, one upload slot 
 | Gemini key/model or private Ollama vision model | Default fixture performs no inference | Live capability/schema/latency smoke test |
 | Approved experiment budget and prices | Default live profiles disabled | Measured usage and cost controls |
 | Foxelli episodes and strategist notes | Not provided | Real recall, false positives and timing accuracy |
+
+Current OpenRouter reservation, safe-error and allowance contracts: [demo allowance](../documents/16-DEMO-ALLOWANCE.md).

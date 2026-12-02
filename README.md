@@ -6,7 +6,7 @@
 
 Fravli is a video-review studio in development, starting with short, AI-generated drama episodes and growing into a workspace for creators. Upload an episode, receive evidence-backed notes, and click each note to inspect the relevant moment.
 
-> **Status, 2026-12-02.** The local containerized application is built and tested; manual acceptance and live-provider validation remain pending. Fixture mode runs without a model key and clearly labels simulated findings. Gemini/Ollama frame adapters are implemented but have not been validated with live inference. No real accuracy result or hosted deployment exists. [M1 handoff and current evidence](documents/milestones/M1.md). The visual PDF remains the architecture/design reference.
+> **Status, 2026-12-02.** The local containerized application is built and tested; manual acceptance and real-episode quality evaluation remain pending. The OpenRouter connection passed an owned six-second clip test. Fixture mode runs without a model key and clearly labels simulated findings. OpenRouter/Gemini/Ollama frame adapters are implemented. The new OpenRouter path adds a $2 lifetime demo allowance and clear user errors; current live-test evidence is recorded in the [allowance runbook](documents/16-DEMO-ALLOWANCE.md). No real accuracy result or hosted deployment exists. [M1 handoff and current evidence](documents/milestones/M1.md). The visual PDF remains the architecture/design reference.
 
 [Visual blueprint PDF](documents/Fravli-Blueprint.pdf) · [Product vision](documents/10-PRODUCT-VISION.md) · [Architecture](documents/02-ARCHITECTURE.md) · [Models and stack](documents/03-TECH-STACK.md) · [Evaluation](documents/06-EVALUATION.md) · [Local/GCP runbook](documents/07-OPERATIONS.md) · [Hosting preflight](documents/13-HOSTING-PREFLIGHT.md) · [BYOK and guest-review plan](documents/12-PROVIDER-AND-DEMO-PLAN.md) · [Implementation plan](documents/04-IMPLEMENTATION-PLAN.md) · [Research and skills](documents/09-RESEARCH-AND-SKILLS.md)
 
@@ -80,19 +80,20 @@ A whole-video pass remains useful for context and as an experimental baseline. T
 
 ## Model choice without provider lock-in
 
-Choose models through server-side **review profiles**, not hardcoded model IDs. A profile maps roles such as context, visual detail, verification, transcription and audiovisual review to provider/model pairs. The M1 UI marks profiles available when enabled by server configuration; availability is not proof of live validation. Fixture, Gemini frames and Ollama frames are implemented. The broader role-based profiles below remain the M2 target.
+Choose models through server-side **review profiles**, not hardcoded model IDs. A profile maps roles such as context, visual detail, verification, transcription and audiovisual review to provider/model pairs. The M1 UI marks profiles available when enabled by server configuration; availability is not proof of live validation. Fixture, OpenRouter frames, Gemini frames and Ollama frames are implemented. The broader role-based profiles below remain the M2 target.
 
 | Route | Intended use | Constraint |
 |---|---|---|
 | Gemini API / separately configured Vertex AI | Native video/audio context and targeted clips where the selected endpoint supports them | Sampling and modality support must be pinned and tested. [Video documentation](https://ai.google.dev/gemini-api/docs/video-understanding) |
+| OpenRouter frame adapter (implemented) | Pinned Gemini Flash Lite sampled-frame baseline | $0.12 call reservation under a $2 shared lifetime demo cap; no automatic fallback |
 | OpenAI vision adapter | Timestamped image sequences, paired frames and crops | Image support does not imply video or audio support. [Vision documentation](https://developers.openai.com/api/docs/guides/images-vision) |
 | Anthropic vision adapter | Image comparisons and verification | Validate limits and image handling for the chosen model. [Vision documentation](https://platform.claude.com/docs/en/build-with-claude/vision) |
 | Ollama adapter | Local image-capable models | Needs an actual vision model and enough hardware. [Vision documentation](https://docs.ollama.com/capabilities/vision) |
 | OpenAI-compatible server, such as vLLM | Self-hosted model endpoint | Compatibility of the HTTP API does not guarantee modality compatibility. [Multimodal documentation](https://docs.vllm.ai/en/latest/features/multimodal_inputs/) |
 
-**Current experiment:** validate the local `qwen2.5vl:3b` image profile first; local attempts and failures are recorded in [the pilot report](documents/14-LOCAL-EVALUATION-PILOT.md). The accepted API budget is **$3 total for all five videos, including retries and verification**, superseding the earlier $30 proposal. Paid inference remains disabled until a key and campaign-wide admission control are available. Earlier Gemini recommendations in [the stack research](documents/03-TECH-STACK.md) are candidates, not validated account access. Native-video and frame-only paths must be evaluated separately. Never silently route private local work to a cloud fallback.
+**Current experiment:** use the pinned OpenRouter Gemini Flash Lite frame adapter with a **$2 shared lifetime allowance**, below the accepted **$3 total for all five videos including retries and verification**. The allowance also includes the owned-clip smoke test. Local vision is disabled after repeated bounded failures and excessive memory use. See [allowance configuration and error handling](documents/16-DEMO-ALLOWANCE.md) and the [historical local pilot](documents/14-LOCAL-EVALUATION-PILOT.md). The broader quality pipeline and BYOK remain planned. Native-video and frame-only paths must be evaluated separately. Never silently route private local work to a cloud fallback.
 
-“Run locally” has two meanings: the app may run locally while using cloud inference, or both app and inference may stay local. The latter requires suitable models for every enabled modality. A text-only model can discuss a transcript but cannot inspect faces or hands. The installed local models have failed the bounded end-to-end smoke test; the local live profile is disabled pending a reliable runtime. Paid account access is unverified.
+“Run locally” has two meanings: the app may run locally while using cloud inference, or both app and inference may stay local. The latter requires suitable models for every enabled modality. A text-only model can discuss a transcript but cannot inspect faces or hands. The installed local models have failed the bounded end-to-end smoke test; the local live profile is disabled pending a reliable runtime. The OpenRouter credential passed a metadata-only authentication check; generation outcomes are tracked separately in the allowance runbook.
 
 ## Run locally
 
@@ -177,6 +178,6 @@ The [local evaluation pilot](documents/14-LOCAL-EVALUATION-PILOT.md) records ada
 | Dependency | Current status / why pending | Needed input | Verification it enables |
 |---|---|---|---|
 | Foxelli examples and notes | Received privately; version alignment and references prepared | Human adjudication after model outputs | Real recall, precision and timing benchmark |
-| Inference | Local attempts failed; OpenRouter key authentication passed; live profiles disabled | OpenRouter adapter and campaign control, or reliable local runtime | Live modality checks, accuracy and cost runs |
+| Inference | OpenRouter owned-clip smoke passed under the $2 lifetime guard; local models disabled | Human-adjudicated five-episode evaluation; new clones supply an operator key | Review quality, timing and corpus cost |
 | GCP | MARKY project selected; credit balance/eligibility unverified | Region, demo lifetime and sizing; credit visibility optional | Hosted upload/review/seek and recovery tests |
 | Domain and access | No domain purchased | Domain/subdomain, reviewer access and retention decisions | HTTPS and private media access checks |

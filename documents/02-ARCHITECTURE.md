@@ -8,6 +8,8 @@ Status: architecture contract, updated 2026-11-29. [README](../README.md) descri
 
 Illustrated overview: all ten persistent containers are shown. Only gateway publishes normal host ports. Protocol details below are authoritative; the image omits internal calls for readability.
 
+December 2 implementation addition: the orchestrator now enforces a shared lifetime model-call allowance with a single transaction lock and Decimal accounting. API/studio expose remaining, held, allocated and expired states. The AI gateway adds fixed-route OpenRouter inference; its key is injected only into that container. [Current contract](16-DEMO-ALLOWANCE.md).
+
 ## Boundaries and containers
 
 Mo selected a container-based microservices direction, with a separate public marketing site. The ten-service topology below is implemented for the local M1 foundation. It replaces the earlier single-worker design. Each service has a build/release boundary, health contract and resource limit; current runtime checks are recorded in the M1 handoff.
