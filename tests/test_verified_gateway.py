@@ -21,6 +21,9 @@ def verdict(**changes):
     return {'candidate_id': 'candidate', 'verdict': 'supported',
             'before_observation': 'before shows the relevant detail clearly.',
             'after_observation': 'after shows the same region without the detail.',
+            'claim_type':'disappearance', 'before_region':'clear', 'after_region':'clear',
+            'before_presence':'present', 'after_presence':'absent',
+            'before_attribute':None, 'after_attribute':None,
             'same_entity': True, 'both_details_visible': True,
             'alternative_explanation': 'ruled_out',
             'alternative_explanation_note': 'No visible occlusion or viewpoint explanation.', **changes}
@@ -237,3 +240,12 @@ def test_duplicate_candidate_identity_withholds_each_claim_and_keeps_audit(gatew
     assert 'verification-generation' not in gateway['events']
     assert not gateway['settled']
     assert len(gateway['held_records'][0]['result']['audit']['candidates']) == 2
+
+
+def test_cached_replay_never_returns_operator_only_audit(gateway):
+    gateway['cached']={'issues':[],'usage':{'provider_calls':1},'audit':{'episode_document':{'_raw_response_text':'private-marker'}}}
+    result=gateway['post']()
+    assert result.status_code==200
+    assert result.json()=={'issues':[],'usage':{'provider_calls':1}}
+    assert 'private-marker' not in result.text
+    assert gateway['events']==['reserve']

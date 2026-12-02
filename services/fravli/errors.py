@@ -9,6 +9,7 @@ MESSAGES = {
     'budget_unavailable': 'The demo allowance could not be checked. AI reviews are paused until it is available. You can still use the free fixture.',
     'provider_credits_exhausted': 'The AI provider has no usable credit for this request. Contact the demo owner to fund or replace the provider connection. Your demo allowance is separate.',
     'provider_configuration': 'The AI provider connection needs attention. Contact the demo owner to check the API key and permissions.',
+    'provider_request_blocked': 'The AI provider blocked this request. This can involve permissions, provider limits or content policy; it does not necessarily mean the API key is invalid. No automatic retry was made. Contact the demo owner.',
     'provider_rate_limited': 'The AI provider is handling too many requests. No automatic retry was made. Contact the demo owner before starting another paid review.',
     'provider_unavailable': 'The selected AI model is unavailable. Contact the demo owner to check the provider connection.',
     'provider_timeout': 'The AI provider took too long to reply. The result and charge are uncertain, so the reserved allowance remains held. Contact the demo owner before retrying.',

@@ -174,3 +174,20 @@ def test_comparison_localizes_later_revealing_moment_not_reference():
     with pytest.raises(ValueError):validate_issues([row],p,'live')
     row.update(start_ms=4000,end_ms=4000)
     assert validate_issues([row],p,'live')
+
+
+def test_partially_recovered_raw_text_stays_only_in_private_settled_audit(monkeypatch):
+    monkeypatch.setenv('INTERNAL_AI_TOKEN','a'*64)
+    monkeypatch.setenv('ENABLE_VISUAL_VERIFICATION','true')
+    raw=document();raw['assessments'][0]['checks']=['private-marker-'+'x'*500]
+    parsed=episode.parse_response(json.dumps(raw));saved=[];p=prepared()
+    def rpc(method,url,path,role,**kw):
+        if path.endswith('/settle'):saved.append(kw['json'])
+        return {}
+    body=dict(stage_id='stage',review_id='review',asset_id='asset',worker='worker',fence=1,profile_id='openrouter-episode',media_token='none',prepared=p)
+    with patch.object(ai_gateway,'profiles',return_value=[dict(id='openrouter-episode',available=True)]),patch.object(ai_gateway,'gather',return_value=[(e,'jpeg') for e in p['evidence']]),patch.object(ai_gateway,'gather_audio',return_value='wav'),patch.object(openrouter,'preflight',return_value=dict(episode=True,upper_usd='.32',price_bound_usd='.3178544',excluded_providers=[])),patch.object(ai_gateway,'rpc',side_effect=rpc),patch.object(openrouter,'review',return_value=(parsed,{'actual_cost_usd':'.001'})),TestClient(ai_gateway.app) as client:
+        response=client.post('/v1/analyze',json=body,headers={'Authorization':'Bearer '+'a'*64})
+    assert response.status_code==200
+    assert 'private-marker' not in response.text and '_raw_response_text' not in response.text
+    assert 'private-marker' in saved[0]['result']['audit']['episode_document']['_raw_response_text']
+    assert '_raw_response_text' not in json.dumps(saved[0]['usage'])

@@ -40,13 +40,26 @@ def failure(code, message, *, held=False, status=503, retryable=False):
 def provider_error(status, held):
     if status == 402:
         return failure('provider_credits_exhausted', 'OpenRouter credits are exhausted. The operator must add credits.', held=held, status=402)
-    if status in {401, 403}:
+    if status == 401:
         return failure('provider_configuration', 'OpenRouter credentials or access are not valid.', held=held)
+    if status == 403:
+        return failure('provider_request_blocked', 'OpenRouter blocked this request. The operator must check provider permissions, limits or content policy; the API key is not necessarily invalid.', held=held, status=403)
     if status == 429:
         return failure('provider_rate_limited', 'OpenRouter rate limit reached. No automatic retry was made.', held=held, status=429, retryable=not held)
     if status in {404, 503}:
         return failure('provider_unavailable', 'The pinned model/provider is unavailable under the required routing policy.', held=held, retryable=not held)
     return failure('provider_request_failed', 'OpenRouter rejected the request. No automatic retry was made.', held=held, status=502)
+
+
+def retained_provider_error(response, admission, code=None):
+    """Keep bounded error evidence privately; never forward a provider's prose."""
+    error = provider_error(response.status_code if code is None else code, True)
+    error.private_usage = {'provider':'openrouter', 'model':MODEL,
+                           'actual_cost_usd':None, 'reserved_cost_usd':admission['upper_usd']}
+    error.private_audit = {'validation_stage':'provider_error', 'http_status':response.status_code,
+                           'response_text':response.text if len(response.content) <= 64 * 1024 else None}
+    log.warning('openrouter rejected response http_status=%s', response.status_code)
+    return error
 
 
 def decimal_value(value):
@@ -193,7 +206,7 @@ def review(prompt, images, observations, admission, audio=None, full_response=Fa
             response = client.post(BASE_URL + '/chat/completions',
                                    headers={'Authorization': 'Bearer ' + os.getenv('OPENROUTER_API_KEY', '')}, json=body)
         if response.status_code != 200:
-            raise provider_error(response.status_code, True)
+            raise retained_provider_error(response, admission)
         validation_stage = 'response_shape'
         payload = response.json()
         # Operator diagnostics contain identifiers/status only, never prompts,
@@ -206,7 +219,7 @@ def review(prompt, images, observations, admission, audio=None, full_response=Fa
         log.info('openrouter response status=%s generation_id=%s provider=%s', response.status_code, generation_id, provider_label)
         if payload.get('error'):
             code = payload['error'].get('code')
-            raise provider_error(code, True)
+            raise retained_provider_error(response, admission, code)
         validation_stage = 'response_route'
         # OpenRouter's documented display name is Google; catalog name differs.
         # The request still pins only the checked google-ai-studio route.

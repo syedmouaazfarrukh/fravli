@@ -175,7 +175,7 @@ class OpenRouterTests(unittest.TestCase):
     def test_status_errors_are_safe_held_and_never_retried(self):
         _, connection = self.client()
         for status, code in [(402, 'provider_credits_exhausted'), (401, 'provider_configuration'),
-                (403, 'provider_configuration'), (429, 'provider_rate_limited'),
+                (403, 'provider_request_blocked'), (429, 'provider_rate_limited'),
                 (404, 'provider_unavailable'), (503, 'provider_unavailable'), (302, 'provider_request_failed')]:
             connection.post.reset_mock()
             connection.post.return_value = httpx.Response(status, text='test-only-secret upstream contents')
@@ -185,6 +185,8 @@ class OpenRouterTests(unittest.TestCase):
             self.assertTrue(error.exception.detail['reservation_held'])
             self.assertFalse(error.exception.detail['retryable'])
             self.assertNotIn('test-only-secret', str(error.exception.detail))
+            self.assertIn('test-only-secret', error.exception.private_audit['response_text'])
+            self.assertIsNone(error.exception.private_usage['actual_cost_usd'])
             connection.post.assert_called_once()
 
     def test_timeout_and_malformed_outputs_keep_reservation(self):

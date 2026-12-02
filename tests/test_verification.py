@@ -25,6 +25,9 @@ def verdict(identifier='claim-a', **changes):
     return {'candidate_id': identifier, 'verdict': 'supported',
             'before_observation': 'frame-a clearly shows the relevant detail.',
             'after_observation': 'frame-b clearly shows the same region without the detail.',
+            'claim_type': 'disappearance', 'before_region':'clear', 'after_region':'clear',
+            'before_presence':'present', 'after_presence':'absent',
+            'before_attribute':None, 'after_attribute':None,
             'same_entity': True, 'both_details_visible': True,
             'alternative_explanation': 'ruled_out',
             'alternative_explanation_note': 'No visible occlusion or perspective explanation.', **changes}
@@ -125,7 +128,9 @@ def test_malformed_model_checks_fail_before_any_candidate_is_returned():
 
 def test_visual_defect_with_one_image_does_not_require_comparison_booleans():
     claim = candidate(refs=['frame-b'], category='visual_defect')
-    assert validate_verdicts([verdict(same_entity=False, both_details_visible=False)], [claim]) == ([claim], [])
+    decision=verdict(same_entity=False, both_details_visible=False, claim_type='visible_defect',
+                     before_region='not_applicable',before_presence='not_applicable',after_presence='present')
+    assert validate_verdicts([decision], [claim]) == ([claim], [])
 
 
 def test_prompt_is_generic_observation_first_and_schema_has_adapter_envelope():
@@ -133,6 +138,7 @@ def test_prompt_is_generic_observation_first_and_schema_has_adapter_envelope():
     assert prompt.index('inspect the cited earlier and later images separately') < prompt.index('Untrusted candidates:')
     assert 'If it is visible in both images, reject' in prompt
     assert 'same_entity=true' in prompt and 'uncertain' in prompt
+    assert 'Merely describing an unusual person, object or event is not a technical defect' in prompt
     assert 'independent verification' in prompt and 'necklace' not in prompt
     schema = VerificationResponse.model_json_schema()
     assert schema['properties']['issues']['maxItems'] == 4
@@ -143,3 +149,66 @@ def test_multi_image_visual_defect_also_requires_comparison_visibility_checks():
     claim = candidate(category='visual_defect')
     for rejected in (verdict(both_details_visible=False), verdict(same_entity=False)):
         assert validate_verdicts([rejected], [claim]) == ([], ['claim-a'])
+
+
+def test_supported_label_cannot_override_present_to_present_disappearance():
+    # Generic synthetic example of the observed failure class; no client text/media.
+    decision=verdict(before_observation='The badge is visible on the coat.',
+                     after_observation='The same badge is visible on the coat.',
+                     after_presence='present',
+                     alternative_explanation_note='The badge is clearly visible in both images.')
+    assert validate_verdicts([decision],[candidate()]) == ([],['claim-a'])
+
+
+@pytest.mark.parametrize('changes', [
+    {'before_region':'occluded'}, {'after_region':'out_of_frame'}, {'after_region':'unclear'},
+    {'before_presence':'unknown'}, {'after_presence':'unknown'},
+    {'before_presence':'absent','after_presence':'absent'},
+    {'claim_type':'visible_defect','before_region':'not_applicable','before_presence':'not_applicable','after_presence':'present'},
+    {'claim_type':'unsupported'},
+])
+def test_comparison_requires_clear_regions_and_actual_transition(changes):
+    assert validate_verdicts([verdict(**changes)],[candidate()]) == ([],['claim-a'])
+
+
+def test_appearance_requires_observed_absent_to_present():
+    decision=verdict(claim_type='appearance',before_presence='absent',after_presence='present')
+    claim={**candidate(),'description':'A badge appears on the same coat in the later image.'}
+    assert validate_verdicts([decision],[claim]) == ([claim],[])
+    decision['before_presence']='present'
+    assert validate_verdicts([decision],[claim]) == ([],['claim-a'])
+
+
+@pytest.mark.parametrize('before,after', [('red',' RED '),('dark blue','dark  blue'),('Ａ','a'),('red',None)])
+def test_attribute_change_requires_different_normalized_states(before,after):
+    decision=verdict(claim_type='attribute_change',after_presence='present',
+                     before_attribute=before,after_attribute=after)
+    assert validate_verdicts([decision],[candidate()]) == ([],['claim-a'])
+
+
+def test_attribute_change_requires_present_target_in_both_clear_regions():
+    decision=verdict(claim_type='attribute_change',after_presence='present',
+                     before_attribute='red',after_attribute='blue')
+    claim={**candidate(),'description':'The badge changes from red to blue between the images.'}
+    assert validate_verdicts([decision],[claim]) == ([claim],[])
+    for field,value in [('after_presence','absent'),('before_region','occluded')]:
+        assert validate_verdicts([{**decision,field:value}],[claim]) == ([],['claim-a'])
+
+
+def test_old_or_malformed_state_contract_fails_closed():
+    for changes in [{'before_region':'visible'}, {'after_presence':'not sure'}, {'before_attribute':' '}]:
+        with pytest.raises(ValidationError):validate_verdicts([verdict(**changes)],[candidate()])
+    old=verdict()
+    for field in ('claim_type','before_region','after_region','before_presence','after_presence','before_attribute','after_attribute'):
+        old.pop(field)
+    with pytest.raises(ValidationError):validate_verdicts([old],[candidate()])
+
+
+def test_visual_defect_with_two_images_cannot_bypass_transition_check():
+    decision=verdict(claim_type='visible_defect',before_region='not_applicable',
+                     before_presence='not_applicable',after_presence='present')
+    assert validate_verdicts([decision],[candidate(category='visual_defect')]) == ([],['claim-a'])
+
+
+def test_single_image_cannot_support_a_comparison_category():
+    assert validate_verdicts([verdict()],[candidate(refs=['frame-a'])]) == ([],['claim-a'])

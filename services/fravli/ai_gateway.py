@@ -121,6 +121,8 @@ def prompt(body, images):
     return ('You are a careful first-pass video reviewer. Inputs are sparse sampled frames, not the full video. '
             'List only concrete visible character consistency, object/scene continuity, or visual defects. '
             'Do not invent audio quality, lip-sync or motion judgments. Do not call ordinary shot changes a defect. '
+            'An unusual or supernatural story event is not itself a technical defect. Require an observable rendering '
+            'anomaly or unexplained visual inconsistency, not merely a character appearing, reacting or moving. '
             'Inspect each image before making comparisons. Match the same person/object and the same visible region; '
             'angle, lighting, occlusion, or a detail too small to resolve are not evidence of disappearance or change. '
             'Look for independently visible anatomy, geometry, text, clothing, prop and background defects; do not force a finding. '
@@ -216,7 +218,7 @@ def analyze(body: Analysis,request: Request):
         raise HTTPException(422, 'Prepared review evidence is invalid; inference was not started') from None
     # Logical call identity survives a worker retry. An ambiguous call is never automatically repeated.
     is_episode=body.profile_id=='openrouter-episode'
-    prompt_version='ollama-visual-v2' if body.profile_id=='ollama-vision' else 'visual-dialogue-shot-v3'
+    prompt_version='ollama-visual-v2' if body.profile_id=='ollama-vision' else 'visual-dialogue-shot-v4'
     call_id=body.review_id+':visual-baseline-v1'
     verify_enabled = visual_verification_enabled(body.profile_id)
     images=(gather(body,48,selected=episode.selected_images(body.prepared),max_bytes=24*1024*1024) if is_episode else
@@ -225,7 +227,7 @@ def analyze(body: Analysis,request: Request):
     episode_document = None
     invalid_categories=set()
     if is_episode:
-        prompt_version='episode-audio-dense-rubric-v2'
+        prompt_version='episode-audio-dense-rubric-v3'
     if body.profile_id == 'anthropic-frames':
         # Counting sends private evidence too; check current ownership before that first transfer.
         rpc('POST', ORCHESTRATOR_URL, f'/v1/stages/{body.stage_id}/heartbeat', 'orchestrator',
@@ -264,7 +266,9 @@ def analyze(body: Analysis,request: Request):
         # A lost response cannot prove whether the reservation was committed.
         raise HTTPException(503,{**errors.detail('budget_unavailable'),'reservation_held':True}) from None
     if 'cached' in admission:
-        return admission['cached']
+        # Replay the public analysis projection, never operator-only raw audit.
+        cached = admission['cached']
+        return {'issues': cached['issues'], 'usage': cached['usage']}
     started=time.monotonic()
     audit = {}
     verification_failed = False
@@ -345,6 +349,7 @@ def analyze(body: Analysis,request: Request):
             verification_failed = True
         visual_ids = {i['id'] for i in issues if i['category'] in verification.VISUAL_CATEGORIES}
         verdicts = []
+        verification_failure_audit = None
         accepted_visual = []
         verify_usage = None
         state = 'unavailable' if selection_failed else 'not_needed'
@@ -377,6 +382,9 @@ def analyze(body: Analysis,request: Request):
                 verification_failed = True
                 state = 'unavailable'
                 detail = exc.detail if isinstance(exc, HTTPException) and isinstance(exc.detail, dict) else {}
+                if hasattr(exc, 'private_audit'):
+                    verification_failure_audit = exc.private_audit
+                    verify_usage = exc.private_usage
                 code = detail.get('code')
                 verification_error = code if code in errors.MESSAGES else 'provider_invalid_response'
         accepted_ids = {i['id'] for i in accepted_visual}
@@ -387,6 +395,7 @@ def analyze(body: Analysis,request: Request):
         if omitted:
             usage['rejection_reasons']['visual_check_not_supported'] = omitted
         usage['verification'] = {'status': state, 'method': 'same_model_separate_pass',
+            'prompt_version': verification.VERIFICATION_PROMPT_VERSION,
             'selected': len(selected), 'accepted': len(accepted_visual), 'omitted': omitted,
             'capacity_withheld': len(withheld), 'human_validated': False, 'error_code': verification_error}
         first_cost = usage.get('actual_cost_usd')
@@ -404,7 +413,9 @@ def analyze(body: Analysis,request: Request):
             else first_cost if not selected else None)
         usage['reserved_cost_usd'] = upper
         audit = {'candidates': original_issues, 'visual_verdicts': verdicts,
-                 'capacity_withheld_ids': withheld, 'version': 'visual-check-v1'}
+                 'capacity_withheld_ids': withheld, 'version': verification.VERIFICATION_PROMPT_VERSION}
+        if verification_failure_audit is not None:
+            audit['verification_failure'] = verification_failure_audit
         issues = validate_issues(issues, body.prepared, 'live')
     usage.update(mode='live',provider_calls=provider_calls,elapsed_seconds=round(time.monotonic()-started,3),
                  sampled_frames=len(images),available_frames=len(body.prepared['evidence']),
@@ -418,7 +429,9 @@ def analyze(body: Analysis,request: Request):
             episode_document[field]=grounded
         usage.update(episode_review=True, audio_analyzed=bool(audio_data), story_analyzed=True,
                      rating_rubric_version=episode.RUBRIC_VERSION,
-                     assessments=episode.validate_assessments(episode_document['assessments'],supplied,invalid_categories),
+                     assessments=episode.align_assessments_with_findings(
+                         episode.validate_assessments(episode_document['assessments'],supplied,invalid_categories), issues),
+                     assessment_policy_version=episode.ASSESSMENT_POLICY_VERSION,
                      temporal_frames=len(supplied.get('temporal_evidence',[])),detail_frames=len(supplied.get('detail_evidence',[])),
                      temporal_windows=body.prepared.get('temporal_windows',[]))
         usage['output_validation'] = output_validation

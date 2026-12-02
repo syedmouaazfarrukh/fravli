@@ -153,6 +153,31 @@ with sync_playwright() as pw:
     load()
     expect(page.get_by_role('button', name='Character consistency: Not assessed. View details', exact=True)).to_be_visible()
     expect(page.get_by_role('button', name='Continuity: Not assessed. View details', exact=True)).to_be_visible()
+    # Episode image totals include context, detail and dense views, so the
+    # regular frame pool is not a denominator for the total supplied images.
+    state['review']['profile_id'] = 'openrouter-episode'
+    state['review']['usage'] = dict(sampled_frames=48, available_frames=30,
+                                   temporal_frames=12, detail_frames=8, episode_review=True)
+    load()
+    expect(page.locator('.review-summary')).to_contain_text('48 images supplied')
+    page.get_by_role('tab', name='Coverage', exact=True).click()
+    coverage_panel = page.get_by_role('tabpanel', name='Coverage', exact=True)
+    expect(coverage_panel).to_contain_text('48 images supplied: 28 context, 8 detail and 12 dense-window images.')
+    expect(coverage_panel).to_contain_text('30 regular frames were available for context selection.')
+    expect(coverage_panel).to_contain_text('not continuous video coverage')
+    expect(coverage_panel).not_to_contain_text('48 of 30')
+    del state['review']['usage']['temporal_frames']
+    del state['review']['usage']['detail_frames']
+    load()
+    page.get_by_role('tab', name='Coverage', exact=True).click()
+    expect(coverage_panel).to_contain_text('48 images supplied. 30 regular frames')
+    expect(coverage_panel).not_to_contain_text('undefined')
+    state['review']['profile_id'] = 'openrouter-frames'
+    state['review']['usage'] = dict(sampled_frames=24, available_frames=30)
+    load()
+    expect(page.locator('.review-summary')).to_contain_text('24 frames reviewed')
+    page.get_by_role('tab', name='Coverage', exact=True).click()
+    expect(coverage_panel).to_contain_text('Visual scan: 24 of 30 extracted frames.')
     state['review']['mode'] = 'fixture'
     load()
     expect(page.locator('.assessment-card').filter(has_text='Not assessed')).to_have_count(6)
