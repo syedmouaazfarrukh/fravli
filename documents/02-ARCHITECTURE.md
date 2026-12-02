@@ -240,3 +240,8 @@ The M2 slice adds an optional eleventh runtime, `speech`, plus a one-shot `speec
 ## Visual quality correction — December 2
 
 Media preparation now adds bounded low-resolution scene cues while preserving the original 500 ms evidence timeline. The AI gateway balances uniform frames and cut pairs (OpenRouter up to48, Anthropic24) and optionally performs a separate same-model visual check on at most four candidates/24 images. Both generations are admitted together for $0.24 under the unchanged $2 shared ceiling. Internal held-result recording preserves diagnostics without settling or authorizing replay. No new container or database migration is needed. See [the precise contract and limitations](18-VISUAL-QUALITY-CORRECTION.md).
+
+
+## December 2: bounded OpenRouter model selection
+
+The AI gateway now selects an allowlisted model policy at process startup: Lite retains its frame/direct-audio episode paths; Haiku 4.5 pins the Anthropic endpoint through OpenRouter and accepts frames/transcript only. Price, context, modality and response-route checks fail closed, and no fallback changes the route. Haiku reserves $.24 per call/$.48 per two-pass review. The same 48-frame OpenRouter sampler is used for both models. No new container or database migration was introduced. Runtime remains Lite after the controlled comparison. [Current contract, evidence and remaining editorial/temporal gap](23-M2-PROVIDER-COMPARISON.md).

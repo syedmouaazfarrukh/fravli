@@ -1,6 +1,6 @@
 # Backend service implementation
 
-> Current M2 extensions and validation gates: [episode assessments](../documents/20-EPISODE-ASSESSMENT.md) and [recovery/evaluation checkpoint](../documents/21-M2-VALIDATION-HANDOFF.md). The M1 sections below describe the original baseline. The experimental episode profile is disabled pending a successful live validation; fresh clones remain fixture-only.
+> Current M2 implementation: [episode assessments](../documents/20-EPISODE-ASSESSMENT.md), [frozen quality failure](../documents/22-M2-LIVE-RESULTS.md), and [bounded Haiku route/audio citation correction](../documents/23-M2-PROVIDER-COMPARISON.md). Lite episode is enabled in the operator’s local environment; fresh clones remain fixture-only. Haiku is frame-only and requires the documented $0.48 two-pass allowance. Passing integration tests does not establish perception quality.
 
 The backend runs as six separate containers: browser API, orchestrator, media worker, review worker, AI gateway and private media store. PostgreSQL and the frontend/gateway containers are composed at the repository root. `migrate` and `evals` are on-demand Docker targets. FFmpeg is installed only in the media worker image.
 

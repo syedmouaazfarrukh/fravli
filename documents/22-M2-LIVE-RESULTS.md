@@ -1,5 +1,7 @@
 # M2 live comparison and remaining quality blockers
 
+> Historical frozen campaign. See the [later bounded provider comparison and current allowance](23-M2-PROVIDER-COMPARISON.md); the measurements below are preserved.
+
 December 2, 2026. **The bounded evaluation is complete; M2 is not ready for approval.** The current model failed to demonstrate useful coverage of the supplied strategist feedback. Software tests passing and successful HTTP responses do not establish review accuracy. M1 remains at manual acceptance; M3/GCP is not deployed. No milestone is closed or tagged by this report.
 
 ## What ran

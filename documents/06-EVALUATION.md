@@ -2,7 +2,7 @@
 
 > M1 implementation note (2026-11-29): see [current runtime and handoff](milestones/M1.md) and [service contracts](../services/README.md). This document also describes target M2/M3 behavior; implemented sampled-frame baseline, fixture tests and planned quality/release work must remain distinct. Source is currently in `apps/*` and `services/fravli`, with separate container entry points.
 
-Status: general evaluation contract; no real benchmark has completed. For the received multi-version package, the [dataset-specific protocol](15-FOXELLI-EVALUATION-PROTOCOL.md) supersedes the original three-episode split proposal below. This protocol makes accuracy claims auditable and keeps editorial quality separate from evaluator accuracy.
+Status: the [five-cut calibration comparison](22-M2-LIVE-RESULTS.md) and [bounded provider follow-up](23-M2-PROVIDER-COMPARISON.md) have completed without demonstrating adequate quality. There is no human-confirmed precision/recall or held-out accuracy estimate. For the received multi-version package, the [dataset-specific protocol](15-FOXELLI-EVALUATION-PROTOCOL.md) supersedes the original three-episode split proposal below. This protocol makes accuracy claims auditable and keeps editorial quality separate from evaluator accuracy.
 
 The [December 2 acceptance audit](19-FOXELLI-ACCEPTANCE-AUDIT.md) maps the official 40/25/15/10/10 weights to evidence and completion gaps. Primary reporting must preserve coverage of all strategist feedback; an objective-only subset cannot replace it. The CLI now implements a unified semantic assignment with a separate timing subset (scorer v2); regression tests cover mistimed matches and ambiguous assignments. Neither coverage badges nor zero findings are quality scores.
 

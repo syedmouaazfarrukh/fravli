@@ -97,3 +97,14 @@ December 2 follow-up: Mo explicitly answered **“Authorize $6 total for M2 test
 ## December 2 — preserve failed comparison, do not approve M2
 
 The $6 authorized campaign completed after a passing owned integration smoke. Both profiles failed to demonstrate useful source-note coverage; candidate retained narrative false positives and one review failed. Preserve all95 notes, unknown charges and reservations. Keep M2 open, publish only anonymous aggregate findings and software evidence, and retain source/report/session data privately. Postbenchmark prompt/consistency changes require a separate live validation before claiming improvement. Do not spend the remaining $.28 on an automatic retry or silently increase the cap. A controlled alternative-provider comparison is the next recommendation; Foxelli's offered Anthropic key is still absent, and its implemented adapter supports frames/transcript only. [Results and remaining gates](22-M2-LIVE-RESULTS.md).
+
+
+## December 2 — bounded follow-up completed; M2 stays open
+
+Mo confirmed a cap increase and reported $3.48 provider balance. Allocated at most $3 of new app reservations, preserving $5.72 historical usage, for a lifetime/daily cap of $8.72. Six fresh attempts completed: owned and one-cut Lite episode, same-cut Lite frames, owned Haiku frames, and two-cut Haiku frames. Reported charges total $0.1175278; $2.56 remains reserved. Ledger: $6.68 allocated + $1.60 held = $8.28, leaving $.44. No refunds, automatic retries or shared-account changes.
+
+Fixed the audio-plus-transcript citation rejection while retaining direct-audio/time/evidence guards; withheld rating checks now use neutral wording. Implemented an allowlisted startup-selected Haiku route through the existing OpenRouter key, with metadata/price/modality checks and $.48 two-pass reservation. Restored Lite/episode after the experiment to preserve the existing workflow. All new code is in `9397ed4`; client sources/audits remain ignored.
+
+Neither fresh frame model generated AI findings on the matched cut; exact 48-frame hashes/times and transcript matched. Haiku also returned none on a second cut. The reference notes include editorial/temporal feedback excluded by the frame prompt or unsupported by sparse evidence; no quality improvement is claimed. The audio candidate's truth remains unresolved; structural acceptance is not source validation. All 95 original notes remain primary, with no human-confirmed metrics.
+
+Validation:403 tests plus 126 subtests,9 real API checks, independent route audit, fresh catalog preflight and source-hash matches in five rebuilt backends. All 11 services healthy. No new frontend code; no GCP deployment, email, milestone approval or tag. M2 remains open; next implementation hypothesis is a distinct subjective editorial/sequence review, measured separately from technical defects. [Full follow-up and current configuration](23-M2-PROVIDER-COMPARISON.md).
