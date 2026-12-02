@@ -1,5 +1,7 @@
 # M2 validation checkpoint and remaining approval gates
 
+**Superseded checkpoint:** the authorized campaign has now run. See [final comparison and postbenchmark build](22-M2-LIVE-RESULTS.md) for current results, allowance and approval blockers. The details below preserve the pre-campaign checkpoint.
+
 Status, December 2, 2026: further engineering fixes and offline evaluation preparation are complete for this checkpoint. **M2 is not complete or ready for milestone approval.** The experimental episode profile still needs a successful live run and a measured five-cut comparison. Mo subsequently authorized $6 lifetime total for M2 testing. One owned validation must pass before the five-cut comparison; no automatic retry after a failed validation.
 
 ## Engineering changes

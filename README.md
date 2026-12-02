@@ -6,13 +6,13 @@
 
 Fravli is a video-review studio in development, starting with short, AI-generated drama episodes and growing into a workspace for creators. Upload an episode, receive evidence-backed notes, and click each note to inspect the relevant moment.
 
-> **Status, 2026-12-02.** The local containerized application is built and tested; manual acceptance and real-episode quality evaluation remain pending. The OpenRouter connection passed an owned six-second clip test. Fixture mode runs without a model key and clearly labels simulated findings. OpenRouter/Gemini/Ollama frame adapters are implemented. The new OpenRouter path adds a $2 lifetime demo allowance and clear user errors; current live-test evidence is recorded in the [allowance runbook](documents/16-DEMO-ALLOWANCE.md). No real accuracy result or hosted deployment exists. [M1 handoff and current evidence](documents/milestones/M1.md). The visual PDF remains the architecture/design reference.
+> **Status, 2026-12-02.** The local application and clickable scorecards are implemented. The five-cut baseline/candidate evaluation has run, and the current model did **not** pass the quality gate. M2 remains open; GCP is not deployed. Mo authorized a $6 lifetime testing allowance, with $5.72 conservatively allocated/held and $0.28 remaining. See the [measured comparison and next steps](documents/22-M2-LIVE-RESULTS.md). Fixture mode remains available without paid inference.
 
 [Visual blueprint PDF](documents/Fravli-Blueprint.pdf) · [Product vision](documents/10-PRODUCT-VISION.md) · [Architecture](documents/02-ARCHITECTURE.md) · [Models and stack](documents/03-TECH-STACK.md) · [Evaluation](documents/06-EVALUATION.md) · [Local/GCP runbook](documents/07-OPERATIONS.md) · [Hosting preflight](documents/13-HOSTING-PREFLIGHT.md) · [BYOK and guest-review plan](documents/12-PROVIDER-AND-DEMO-PLAN.md) · [Implementation plan](documents/04-IMPLEMENTATION-PLAN.md) · [Research and skills](documents/09-RESEARCH-AND-SKILLS.md)
 
 Latest quality correction: [scene-aware sampling, a separate visual check, and the limits still missing](documents/18-VISUAL-QUALITY-CORRECTION.md). A confirmed false positive prompted this change; no validated accuracy claim is made.
 
-**Latest build:** six clickable assessment cards, compact allowance and tabbed findings are implemented. The episode profile now isolates malformed records, grounds decoded-audio spans and retains private failure diagnostics. Offline evaluation covers all 95 original notes and saved outputs, but only 2/5 cuts have historical live reviews. The experimental profile remains disabled pending successful live validation; $.12 remains under the unchanged $2 limit. [Current M2 checkpoint, evidence and remaining gates](documents/21-M2-VALIDATION-HANDOFF.md).
+**Latest build:** six criterion cards explain the provisional 1–5 ratings and Foxelli provenance; the allowance is compact in the top bar and findings use a tabbed inspector. New consistency guards withhold contradictory scores and visual comparisons. These postbenchmark fixes are software-tested, not evidence of improved perception. All 95 original notes remain in the private evaluation ledger; no human-confirmed accuracy or official Foxelli grade is claimed. [Current M2 results and limitations](documents/22-M2-LIVE-RESULTS.md).
 
 Current acceptance audit: [why coverage remains partial, why the latest run retained no findings, and the exact Foxelli scoring/definition-of-done gaps](documents/19-FOXELLI-ACCEPTANCE-AUDIT.md). Quality remains unfinished; capability labels are not benchmark scores.
 
@@ -69,13 +69,13 @@ Cloud Run remains a future option, requiring dispatch/storage changes; it is not
 
 **Actual local runtime screenshot, using an owned synthetic sample and explicitly simulated findings.** White surfaces, near-black typography and restrained mint accents frame a collapsible sidebar, portrait/landscape player, timeline and right-hand findings inspector. Dark mode and responsive layouts are implemented. Source evidence has individual time buttons. The running apps use an original vector mark; the [earlier design concept](documents/assets/fravli-studio-concept.png) remains available for comparison. See M1 for interaction validation.
 
-Findings describe supported defects; a later **Coaching** tab offers subjective hook, pacing and ending advice without presenting it as measured accuracy. Accounts and persistent library belong to the expanded creator product. Marketing has its own container and release responsibility, while sharing brand tokens with the studio. The [design system](documents/08-DESIGN-SYSTEM.md) and [product vision](documents/10-PRODUCT-VISION.md) define states and scope. Image-generation [prompts](documents/assets/PROMPTS.md) are retained for iteration.
+Findings are unverified suggestions and may be false. The experimental Story assessment covers hook, pacing and ending with explicit limitations; a separate **Coaching** tab remains planned. Accounts and persistent library belong to the expanded creator product. Marketing has its own container and release responsibility, while sharing brand tokens with the studio. The [design system](documents/08-DESIGN-SYSTEM.md) and [product vision](documents/10-PRODUCT-VISION.md) define states and scope. Image-generation [prompts](documents/assets/PROMPTS.md) are retained for iteration.
 
 ## Target review method — M2 quality work
 
 ![Illustrated review workflow](documents/assets/fravli-review-flow.png)
 
-M1 currently prepares real source-aligned frames and supports a sampled-image baseline. Shot-aware frame selection and a bounded second model pass are now implemented; cast mapping, detail crops and dense audiovisual review remain planned. See the [visual quality correction](documents/18-VISUAL-QUALITY-CORRECTION.md) for the actual limits and evidence. The main arrows show logical stage order. Workers claim stages from the orchestrator; the [sequence contract](documents/02-ARCHITECTURE.md#request-and-processing-lifecycle) specifies actual service calls.
+M1 currently prepares real source-aligned frames and supports a sampled-image baseline. Shot-aware selection, a bounded second model pass, larger detail frames, short dense windows, direct audio and provisional episode-local observations are implemented. Reliable identity tracking, detail crops and validated full audiovisual review remain gaps. See the [visual quality correction](documents/18-VISUAL-QUALITY-CORRECTION.md) for the actual limits and evidence. The main arrows show logical stage order. Workers claim stages from the orchestrator; the [sequence contract](documents/02-ARCHITECTURE.md#request-and-processing-lifecycle) specifies actual service calls.
 
 1. **Map the evidence.** Validate and probe the video, preserve presentation timestamps, detect shot boundaries, extract representative frames and synchronized audio. Keep original-resolution evidence.
 2. **Understand the episode.** Create a provisional episode-local cast and scene map from the footage itself. Record uncertainty rather than forcing every person into a fixed identity.
@@ -88,21 +88,21 @@ A whole-video pass remains useful for context and as an experimental baseline. T
 
 ## Model choice without provider lock-in
 
-Choose models through server-side **review profiles**, not hardcoded model IDs. A profile maps roles such as context, visual detail, verification, transcription and audiovisual review to provider/model pairs. The M1 UI marks profiles available when enabled by server configuration; availability is not proof of live validation. Fixture, OpenRouter frames, Gemini frames and Ollama frames are implemented. The broader role-based profiles below remain the M2 target.
+Choose models through server-side **review profiles**, not hardcoded model IDs. A profile maps roles such as context, visual detail, verification, transcription and audiovisual review to provider/model pairs. The M1 UI marks profiles available when enabled by server configuration; availability is not proof of live validation. Fixture, OpenRouter frames/episode, Gemini frames, Anthropic frames and Ollama frames are implemented. The broader role-based profiles below remain the M2 target.
 
 | Route | Intended use | Constraint |
 |---|---|---|
 | Gemini API / separately configured Vertex AI | Native video/audio context and targeted clips where the selected endpoint supports them | Sampling and modality support must be pinned and tested. [Video documentation](https://ai.google.dev/gemini-api/docs/video-understanding) |
-| OpenRouter episode adapter (experimental, disabled) | Direct audio + context/detail/dense frames + six provisional assessments | $0.44 reservation; first live output failed validation; further live testing blocked by remaining allowance |
-| OpenRouter frame adapter (implemented) | Pinned Gemini Flash Lite sampled-frame baseline | $0.24 review reservation for up to two $0.12 calls under a $2 shared lifetime demo cap; no automatic fallback |
+| OpenRouter episode adapter (experimental) | Direct audio + context/detail/dense frames + six provisional assessments | $0.44 reservation; owned smoke passed but five-cut quality failed; current $0.28 headroom cannot admit another review |
+| OpenRouter frame adapter (implemented) | Pinned Gemini Flash Lite sampled-frame baseline | $0.24 review reservation for up to two $0.12 calls under the locally authorized $6 lifetime testing cap; no automatic fallback |
 | OpenAI vision adapter | Timestamped image sequences, paired frames and crops | Image support does not imply video or audio support. [Vision documentation](https://developers.openai.com/api/docs/guides/images-vision) |
 | Anthropic vision adapter | Image comparisons and verification | Validate limits and image handling for the chosen model. [Vision documentation](https://platform.claude.com/docs/en/build-with-claude/vision) |
 | Ollama adapter | Local image-capable models | Needs an actual vision model and enough hardware. [Vision documentation](https://docs.ollama.com/capabilities/vision) |
 | OpenAI-compatible server, such as vLLM | Self-hosted model endpoint | Compatibility of the HTTP API does not guarantee modality compatibility. [Multimodal documentation](https://docs.vllm.ai/en/latest/features/multimodal_inputs/) |
 
-**Current experiment:** use the pinned OpenRouter Gemini Flash Lite frame adapter with a **$2 shared lifetime allowance**, below the accepted **$3 total for all five videos including retries and verification**. The allowance also includes the owned-clip smoke test. Local vision is disabled after repeated bounded failures and excessive memory use. See [allowance configuration and error handling](documents/16-DEMO-ALLOWANCE.md) and the [historical local pilot](documents/14-LOCAL-EVALUATION-PILOT.md). The experimental episode profile is implemented but not live-validated; BYOK remains planned. Native-video and frame-only paths must be evaluated separately. Never silently route private local work to a cloud fallback.
+**Current experiment:** the pinned OpenRouter Gemini Flash Lite frame and episode profiles completed the five-cut comparison under Mo’s **$6 lifetime testing allowance**, superseding the earlier $2/$3 limits. The allowance includes historical reservations and the owned-clip validation. Local vision is disabled after repeated bounded failures and excessive memory use. See [allowance configuration and error handling](documents/16-DEMO-ALLOWANCE.md) and the [historical local pilot](documents/14-LOCAL-EVALUATION-PILOT.md). The episode profile passed integration validation but failed the measured quality gate; BYOK remains planned. Native-video and frame-only paths must be evaluated separately. Never silently route private local work to a cloud fallback.
 
-“Run locally” has two meanings: the app may run locally while using cloud inference, or both app and inference may stay local. The latter requires suitable models for every enabled modality. A text-only model can discuss a transcript but cannot inspect faces or hands. The installed local models have failed the bounded end-to-end smoke test; the local live profile is disabled pending a reliable runtime. The OpenRouter credential passed a metadata-only authentication check; generation outcomes are tracked separately in the allowance runbook.
+“Run locally” has two meanings: the app may run locally while using cloud inference, or both app and inference may stay local. The latter requires suitable models for every enabled modality. A text-only model can discuss a transcript but cannot inspect faces or hands. The installed local models have failed the bounded end-to-end smoke test; the local live profile is disabled pending a reliable runtime. OpenRouter generation outcomes and the failed quality gate are recorded in the [M2 results](documents/22-M2-LIVE-RESULTS.md).
 
 ## Run locally
 
@@ -132,7 +132,7 @@ docker compose -p fravli stop
 
 Change both `FRAVLI_HTTP_PORT` and `APP_ORIGIN` in `.env` if the port is occupied. For a local deployment, both `localhost` and `127.0.0.1` work on the configured scheme/port. Hosted deployments require the exact `APP_ORIGIN`; all writes still require the session CSRF token. Do not stop another project's containers.
 
-The OpenRouter adapter is connected locally under the **$2 shared lifetime allowance**, with $.24 frame-review reservations and explicit failures. The disabled experimental episode profile requires $.44, including its bounded visual recheck. Local vision remains disabled after memory-pressure failures. The new direct Anthropic adapter is implemented and mock-tested; Foxelli's offered key and account validation are pending. Optional CPU speech runs separately and releases its model after each request. See [audio/story/Anthropic setup and limitations](documents/17-AUDIO-STORY-ANTHROPIC.md) and [spending controls](documents/16-DEMO-ALLOWANCE.md). Default live flags remain false for fresh clones. Provider keys reach only the AI gateway. Frame profiles send selected images and available transcripts; the experimental episode profile additionally sends direct audio, dense windows and larger detail frames. Strategist labels never enter inference.
+The OpenRouter adapter is connected locally under the **$6 lifetime testing allowance**, with $.24 frame-review reservations and explicit failures. The enabled experimental episode profile requires $.44 including its visual recheck; only $.28 remains, so another episode review is blocked. Fresh clones retain $2 default allowance and disabled live flags until explicitly configured. Local vision remains disabled after memory-pressure failures. The new direct Anthropic adapter is implemented and mock-tested; Foxelli's offered key and account validation are pending. Optional CPU speech runs separately and releases its model after each request. See [audio/story/Anthropic setup and limitations](documents/17-AUDIO-STORY-ANTHROPIC.md) and [spending controls](documents/16-DEMO-ALLOWANCE.md). Default live flags remain false for fresh clones. Provider keys reach only the AI gateway. Frame profiles send selected images and available transcripts; the experimental episode profile additionally sends direct audio, dense windows and larger detail frames. Strategist labels never enter inference.
 
 Tests and the evaluation CLI are described in [tests/README.md](tests/README.md) and [tools/evals/README.md](tools/evals/README.md). They use the production API; fixture results never count as model accuracy. The [manual test handoff](documents/milestones/M1.md) records current checks and the approval gate.
 
@@ -148,12 +148,12 @@ The runbook covers service accounts, TLS, migrations, smoke checks, rollback and
 
 Keep two outputs separate:
 
-- **Episode assessment:** verified defects, severity, evidence, category coverage and limitations. An optional category rubric may be added only after calibration with human ratings. Do not invent a universal 0–100 video-quality score.
+- **Episode assessment:** unverified suggested defects, severity, evidence, category coverage and limitations. Six clickable cards now expose provisional 1–5 model ratings, or Not assessed; these ratings have not been calibrated against human judgments. Do not invent a universal 0–100 video-quality score.
 - **Reviewer evaluation:** how well Fravli's notes match human annotations, measured with one-to-one issue matching, precision, recall, timestamp accuracy, runtime and cost.
 
 The [evaluation protocol](documents/06-EVALUATION.md) defines labels, matching, held-out validation, duplicates, human adjudication, baseline comparisons and reproducible run artifacts. VBench is a useful secondary research reference for video-generation dimensions, but its aggregate scores are not a substitute for matching Foxelli's timecoded notes. [VBench](https://github.com/Vchitect/VBench)
 
-Real annotated samples are now available; accuracy figures remain pending successful model runs and explicit match/actionability adjudication. Functional fixture tests and injected synthetic defects are useful for engineering checks, but neither proves performance on Foxelli's episodes.
+The real five-cut comparison has run and failed its quality gate; human-confirmed accuracy figures remain pending explicit match/actionability adjudication. Functional fixture tests and injected synthetic defects are useful for engineering checks, but neither proves performance on Foxelli's episodes.
 
 ## Implementation sequence and decisions
 
@@ -180,13 +180,13 @@ On this workspace the skill is installed as `$ai-video-app-design`. It can resea
 
 The [research log](documents/09-RESEARCH-AND-SKILLS.md) records primary sources, reviewed skills, exact installed upstream revisions and known limitations. Source PDFs, customer videos, annotations, secrets, private outputs and local continuity files are excluded from Git. No software license has been selected yet; public visibility alone is not a grant of reuse rights.
 
-The [local evaluation pilot](documents/14-LOCAL-EVALUATION-PILOT.md) records adapter failures/fixes and the transition from substitute research clips to the supplied example package. The agreed experiment ceiling is **$3 total**, including retries; hosted visitor allowances are separate.
+The [local evaluation pilot](documents/14-LOCAL-EVALUATION-PILOT.md) records adapter failures/fixes and the transition from substitute research clips to the supplied example package. The latest authorized testing ceiling is **$6 lifetime total**, including historical reservations; hosted visitor allowances remain a separate future decision.
 
 ## 🔌 Connections needed
 
 | Dependency | Current status / why pending | Needed input | Verification it enables |
 |---|---|---|---|
 | Foxelli examples and notes | Received privately; version alignment and references prepared | Human adjudication after model outputs | Real recall, precision and timing benchmark |
-| Inference | OpenRouter owned-clip smoke passed under the $2 lifetime guard; local models disabled | Human-adjudicated five-episode evaluation; new clones supply an operator key | Review quality, timing and corpus cost |
+| Inference | Five-cut OpenRouter comparison completed; quality failed, $0.28 remains of $6; local models disabled | Offered Anthropic key for a preflighted alternative comparison; any additional headroom requires authorization | Measured review-quality improvement |
 | GCP | MARKY project selected; credit balance/eligibility unverified | Region, demo lifetime and sizing; credit visibility optional | Hosted upload/review/seek and recovery tests |
 | Domain and access | No domain purchased | Domain/subdomain, reviewer access and retention decisions | HTTPS and private media access checks |

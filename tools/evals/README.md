@@ -96,4 +96,4 @@ This inventory deliberately leaves semantic recall, actionability, timing accura
 |---|---|---|
 | Private reference videos/notes | Received; kept outside inference and public Git | Real matching and recall after adjudication |
 | Human adjudication | Semantics/actionability cannot be inferred from labels alone | Verified matches/additional findings |
-| Model access and budget | Frame baseline connected; episode profile disabled after failed live validation; $.12 remains | Authorized live validation and measured accuracy/cost/speed |
+| Model access and budget | Both five-cut profiles attempted; quality failed, $0.28 remains of the $6 lifetime allowance | Authorized live validation and measured accuracy/cost/speed |

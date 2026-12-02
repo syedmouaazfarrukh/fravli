@@ -92,3 +92,8 @@ Mo requested all agent-side M2 work before milestone approval. Continue engineer
 
 
 December 2 follow-up: Mo explicitly answered **“Authorize $6 total for M2 testing.”** This supersedes the pending budget decision above. Applied local lifetime and daily caps of $6, preserving $1.88 historical reservations and the $.44 per-review limit. Enabled the episode profile for one controlled owned validation; stop paid calls if it fails, without automatic retry. The five-cut baseline/candidate comparison follows only if that gate passes. This is not milestone approval.
+
+
+## December 2 — preserve failed comparison, do not approve M2
+
+The $6 authorized campaign completed after a passing owned integration smoke. Both profiles failed to demonstrate useful source-note coverage; candidate retained narrative false positives and one review failed. Preserve all95 notes, unknown charges and reservations. Keep M2 open, publish only anonymous aggregate findings and software evidence, and retain source/report/session data privately. Postbenchmark prompt/consistency changes require a separate live validation before claiming improvement. Do not spend the remaining $.28 on an automatic retry or silently increase the cap. A controlled alternative-provider comparison is the next recommendation; Foxelli's offered Anthropic key is still absent, and its implemented adapter supports frames/transcript only. [Results and remaining gates](22-M2-LIVE-RESULTS.md).

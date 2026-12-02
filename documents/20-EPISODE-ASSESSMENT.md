@@ -1,5 +1,7 @@
 # Episode assessment implementation and validation gate
 
+**Current status:** the later owned validation passed and the five-cut comparison ran under the authorized $6 lifetime cap, but review quality failed. See [M2 live results](22-M2-LIVE-RESULTS.md). Earlier failed-smoke/budget statements below are historical.
+
 Status, December 2, 2026: implementation and offline/browser checks complete for this slice. **The first real episode-profile call failed output-schema validation. The experimental profile is disabled locally.** This is not a successful live review, an accuracy improvement or M2 acceptance. No automatic retry or budget reset was made.
 
 > Follow-up: [M2 validation checkpoint](21-M2-VALIDATION-HANDOFF.md) records the reproduced abstention/schema fix, record isolation, decoded-audio bounds, complete note inventory and recovered provider cost. Live revalidation is still pending.
