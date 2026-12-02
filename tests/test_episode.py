@@ -18,7 +18,7 @@ def prepared():
     return dict(duration_ms=5000, evidence=frames, temporal_evidence=dense,detail_evidence=[],
                 temporal_windows=[dict(id='w1',start_ms=1000,end_ms=2000,fps=8,reason='dialogue')],
                 temporal_status='ready',detail_status='unavailable',episode_evidence_version=1,
-                audio_key='asset/audio.bin',has_audio=True)
+                audio_key='asset/audio.bin',audio_duration_ms=5000,has_audio=True)
 
 
 def ratings():

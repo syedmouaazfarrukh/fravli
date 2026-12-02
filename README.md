@@ -12,7 +12,7 @@ Fravli is a video-review studio in development, starting with short, AI-generate
 
 Latest quality correction: [scene-aware sampling, a separate visual check, and the limits still missing](documents/18-VISUAL-QUALITY-CORRECTION.md). A confirmed false positive prompted this change; no validated accuracy claim is made.
 
-**Latest build:** six clickable category assessment cards, compact top-bar allowance and a tabbed findings panel are implemented. An experimental audio/dense-frame profile and scorer v2 are built, but the first owned live episode-profile call failed output-schema validation; that profile is disabled locally. Remaining shared allowance is $0.12 as of December 2. [Implementation, exact limitations and manual checks](documents/20-EPISODE-ASSESSMENT.md).
+**Latest build:** six clickable assessment cards, compact allowance and tabbed findings are implemented. The episode profile now isolates malformed records, grounds decoded-audio spans and retains private failure diagnostics. Offline evaluation covers all 95 original notes and saved outputs, but only 2/5 cuts have historical live reviews. The experimental profile remains disabled pending successful live validation; $.12 remains under the unchanged $2 limit. [Current M2 checkpoint, evidence and remaining gates](documents/21-M2-VALIDATION-HANDOFF.md).
 
 Current acceptance audit: [why coverage remains partial, why the latest run retained no findings, and the exact Foxelli scoring/definition-of-done gaps](documents/19-FOXELLI-ACCEPTANCE-AUDIT.md). Quality remains unfinished; capability labels are not benchmark scores.
 

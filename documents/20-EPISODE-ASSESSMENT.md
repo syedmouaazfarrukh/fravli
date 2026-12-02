@@ -2,6 +2,8 @@
 
 Status, December 2, 2026: implementation and offline/browser checks complete for this slice. **The first real episode-profile call failed output-schema validation. The experimental profile is disabled locally.** This is not a successful live review, an accuracy improvement or M2 acceptance. No automatic retry or budget reset was made.
 
+> Follow-up: [M2 validation checkpoint](21-M2-VALIDATION-HANDOFF.md) records the reproduced abstention/schema fix, record isolation, decoded-audio bounds, complete note inventory and recovered provider cost. Live revalidation is still pending.
+
 ## What changed
 
 Six compact cards sit above the review workspace. Each opens the criterion, Foxelli provenance, provisional rating rationale, checked dimensions, limitations and source evidence. Evidence seeks the original video; related findings remain accessible. Existing/fixture reviews have no invented scores. The header allowance disclosure and Findings/Transcript/Coverage tabs preserve the earlier UI improvements.

@@ -72,6 +72,24 @@ The CLI scores one episode at a time; pool raw counts, not per-episode percentag
 
 This M1 tool establishes an auditable evaluation path. It does not yet freeze provider response snapshots, automate ablations, report a benchmark, or replace a human strategist. Those additions belong to M2; the received reference examples remain private and need adjudication.
 
+## Offline completion inventory
+
+`python -m tools.evals.report` reconciles a frozen anonymous corpus, one ledger row for **every original note**, and every saved attempt. It performs no inference or automatic judgment. The JSON/Markdown output is constructed from allowlisted aggregate fields; source text, model descriptions, source hashes and private paths never appear. Keep inputs private and review any output before publication.
+
+```bash
+python -m tools.evals.report \
+  --corpus data/eval/corpus.private.json \
+  --ledger data/eval/note-adjudication.private.json \
+  --attempts data/eval/attempts.private.json \
+  --output output/evals/completion-inventory
+```
+
+The output directory must be new. Corpus rows contain `episode_id` (anonymous, such as `episode_01`), `version`, `source_sha256`, `duration_ms`, `expected_notes` and `expected_replies`. Ledger rows contain `note_id`, the same episode/version/hash, `timestamp_ms` (or null), `reply_count`, `coverage` (`all`, `partial`, `none`, `context_required`, `unresolved`) and `human_confirmed`. Confirmation requires `adjudicator_kind: "human"` and a nonempty `rationale`; assistant proposals remain unresolved. Preserve source text/replies in a separate immutable private ledger. Hash/version mismatches, missing originals, duplicate IDs and note/reply-count discrepancies fail closed. Out-of-range and untimed notes remain visible.
+
+Attempt rows contain `attempt_id`, episode/hash, `kind` (`live`, `fixture`, `replay`), `status`, `candidate_count` (or null), `retained_count`, `actual_cost_usd`, `reserved_usd`, `wall_seconds` and `inference_seconds` (unknown fields are null). Fixtures/replays never satisfy live coverage. All attempts remain visible, including failures and repeated runs; repeats are not independent episodes. Candidate minus retained counts describes attrition only: true hits lost and false claims removed remain unknown without adjudication. Sum known provider costs separately from unknown costs and reservations. Do not substitute inference-stage timing for full wall time.
+
+This inventory deliberately leaves semantic recall, actionability, timing accuracy and atomic-reference counts null. Use the existing **score** command for frozen references and explicit prediction/reference adjudications; compare first-pass and retained snapshots separately under the same labels and policy. The inventory is a completeness check, not a benchmark, and does not invent a normalized Foxelli grade.
+
 ## 🔌 Connections needed
 
 | Input | Why pending | Test enabled |

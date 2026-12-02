@@ -94,6 +94,11 @@ def gather_audio(body):
     with wave.open(io.BytesIO(content),'rb') as wav:
         if (wav.getnchannels(),wav.getsampwidth(),wav.getframerate(),wav.getcomptype()) != (1,2,16000,'NONE') or wav.getnframes()>3840000:
             raise HTTPException(422,'Invalid source-aligned audio format')
+        duration=min(body.prepared['duration_ms'], wav.getnframes()*1000//16000)
+        if duration<=0 or type(body.prepared.get('audio_duration_ms')) is not int or body.prepared['audio_duration_ms'] != duration:
+            raise HTTPException(422,'Audio duration does not match the decoded source evidence')
+        if len(wav.readframes(wav.getnframes())) != wav.getnframes()*2:
+            raise HTTPException(422,'Source audio is truncated')
     return base64.b64encode(content).decode()
 
 
@@ -220,7 +225,7 @@ def analyze(body: Analysis,request: Request):
     episode_document = None
     invalid_categories=set()
     if is_episode:
-        prompt_version='episode-audio-dense-rubric-v1'
+        prompt_version='episode-audio-dense-rubric-v2'
     if body.profile_id == 'anthropic-frames':
         # Counting sends private evidence too; check current ownership before that first transfer.
         rpc('POST', ORCHESTRATOR_URL, f'/v1/stages/{body.stage_id}/heartbeat', 'orchestrator',
@@ -266,8 +271,10 @@ def analyze(body: Analysis,request: Request):
     provider_calls = 1
     try:
         if is_episode:
-            episode_document,usage=openrouter.review(episode.prompt(body.prepared,images),images,episode.EpisodeResponse,checked,audio=audio_data,full_response=True)
+            episode_document,usage=openrouter.review(episode.prompt(body.prepared,images),images,episode.EpisodeResponse,checked,audio=audio_data,full_response=True,response_parser=episode.parse_response)
             issues=episode_document['issues']
+            output_validation=episode_document.get('_validation', {})
+            invalid_categories.update(output_validation.get('invalid_categories', []))
         elif body.profile_id=='openrouter-frames':
             issues,usage=openrouter.review(prompt(body,images),images,Observations,checked)
         elif body.profile_id=='anthropic-frames':
@@ -300,9 +307,25 @@ def analyze(body: Analysis,request: Request):
                     rejected['invalid_evidence'] += 1
                     invalid_categories.add(candidate['category'])
             issues = validate_issues(accepted, supplied, 'live')
-            usage.update(candidates_received=count, rejected_candidates=sum(rejected.values()),
+            usage['deduplicated_candidates'] = len(accepted)-len(issues)
+            malformed=output_validation.get('rejected_issue_count', 0) if is_episode else 0
+            if malformed:
+                rejected['invalid_output_record']=malformed
+            usage.update(candidates_received=count+malformed, rejected_candidates=sum(rejected.values()),
                          rejection_reasons={key:value for key,value in rejected.items() if value})
 
+    except HTTPException as exc:
+        if hasattr(exc, 'private_audit'):
+            try:
+                rpc('POST', ORCHESTRATOR_URL, '/v1/calls/record-held', 'orchestrator',
+                    json={'call_id':call_id, 'stage_id':body.stage_id, 'worker':body.worker, 'fence':body.fence,
+                          'result':{'audit':exc.private_audit}, 'usage':{**exc.private_usage, 'reserved_cost_usd':upper}})
+            except (httpx.HTTPError, ValueError):
+                # Never resend inference or replace the safe original failure.
+                # The durable reservation was already admitted and remains held.
+                from .common import log
+                log.warning('Failed to retain held response diagnostics; reservation unchanged')
+        raise
     except (httpx.HTTPError,ValueError,KeyError,IndexError):
         # Reservation remains held, because transport errors do not prove a provider did not charge.
         if body.profile_id in {'openrouter-frames', 'anthropic-frames', 'openrouter-episode'}:
@@ -388,11 +411,17 @@ def analyze(body: Analysis,request: Request):
                  call_id=call_id,prompt_version=prompt_version,story_analyzed=bool(story_context(body)),
                  sampling_version=body.prepared.get('sampler_version', 'uniform-v1'))
     if is_episode and episode_document:
+        for field in ('character_tracks','continuity_tracks'):
+            tracks=episode_document[field]
+            grounded=episode.grounded_tracks(tracks,supplied)
+            output_validation[field+'_withheld']=len(tracks)-len(grounded)
+            episode_document[field]=grounded
         usage.update(episode_review=True, audio_analyzed=bool(audio_data), story_analyzed=True,
                      rating_rubric_version=episode.RUBRIC_VERSION,
                      assessments=episode.validate_assessments(episode_document['assessments'],supplied,invalid_categories),
                      temporal_frames=len(supplied.get('temporal_evidence',[])),detail_frames=len(supplied.get('detail_evidence',[])),
                      temporal_windows=body.prepared.get('temporal_windows',[]))
+        usage['output_validation'] = output_validation
         audit.update(episode_document=episode_document)
     result={'issues':issues,'usage':usage}
     if not verification_failed:

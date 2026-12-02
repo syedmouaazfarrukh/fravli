@@ -11,6 +11,7 @@ import sys
 import tempfile
 import threading
 import time
+import wave
 from pathlib import Path
 
 import httpx
@@ -213,6 +214,7 @@ def prepare(stage, stop):
         transcript = {'schema_version': 1, 'status': 'unavailable', 'segments': [],
                       'language': None, 'model': 'faster-whisper-tiny-int8', 'reason': 'disabled' if audio else 'no_audio'}
         audio_key = None
+        audio_duration_ms = None
         if audio:
             wav = root / 'audio.wav'
             try:
@@ -221,12 +223,20 @@ def prepare(stage, stop):
                          '-i', str(source), '-map', '0:a:0', '-vn', '-af',
                          f'asetpts=PTS-({source_start})/TB,aresample=async=1:first_pts=0',
                          '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-t', str(duration), str(wav)], stop, 60)
+                # The signal reader validates all declared PCM samples. Its duration_ms
+                # is the video envelope, so measure the decoded WAV separately: an
+                # early-ended audio stream must not imply evidence in the unheard tail.
+                audio_analysis = analyze_wav(wav, duration_ms)
+                with wave.open(str(wav), 'rb') as decoded_audio:
+                    audio_duration_ms = min(duration_ms, decoded_audio.getnframes() * 1000 // decoded_audio.getframerate())
+                if audio_duration_ms <= 0:
+                    raise ValueError('Decoded audio contains no complete millisecond')
                 transcription_enabled = os.getenv('ENABLE_TRANSCRIPTION', 'false').lower() == 'true' and stage.get('profile_id') != 'fixture'
                 # The episode profile consumes aligned audio independently of transcription.
                 if transcription_enabled or stage.get('profile_id') == 'openrouter-episode':
-                    audio_key = f'{asset}/audio-{stage["id"]}-{stage["fence"]}.bin'
-                    store_file(wav, audio_key, token)
-                audio_analysis = analyze_wav(wav, duration_ms)
+                    stored_audio_key = f'{asset}/audio-{stage["id"]}-{stage["fence"]}.bin'
+                    store_file(wav, stored_audio_key, token)
+                    audio_key = stored_audio_key
                 # Fixtures remain non-AI interaction tests and never invoke transcription.
                 if transcription_enabled:
                     transcript = validate_transcript(rpc('POST', os.getenv('SPEECH_URL', 'http://speech:8000'),
@@ -234,7 +244,7 @@ def prepare(stage, stop):
                         'media_token': token, 'duration_ms': duration_ms}, timeout=150), duration_ms).model_dump()
             except Cancelled:
                 raise
-            except (ValueError, RuntimeError, httpx.HTTPError, OSError):
+            except (ValueError, RuntimeError, httpx.HTTPError, OSError, EOFError, wave.Error):
                 # Optional evidence never disguises failure as a clean check or loses the visual review.
                 log.warning('optional audio/transcript evidence unavailable')
                 transcript = {**transcript, 'status': 'unavailable', 'segments': [], 'reason': 'processing_failed'}
@@ -249,6 +259,7 @@ def prepare(stage, stop):
                 'audio_offset_ms':round((float(audio.get('start_time',source_start))-source_start)*1000) if audio else None,
                 'has_audio':bool(audio),'source_sha256':hasher.hexdigest(),'proxy_key':proxy_key,
                 'audio_analysis':audio_analysis, 'transcript':transcript, 'audio_key':audio_key,
+                'audio_duration_ms':audio_duration_ms,
                 'timeline_map':{'source_origin_ms':round(source_start*1000),'proxy_origin_ms':0,'speed':1},'evidence':evidence, **episode}
 
 

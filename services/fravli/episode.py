@@ -1,7 +1,7 @@
 """Video-only editorial assessment contracts. Ratings are provisional, never Foxelli grades."""
 import json
 from typing import Literal
-from pydantic import Field, StrictInt, model_validator
+from pydantic import Field, StrictInt, ValidationError, model_validator
 from .common import StrictModel, Issue, context_evidence, image_evidence
 from .sampling import choose_evidence
 
@@ -81,6 +81,11 @@ def prompt(prepared, images):
         '4=minor issues, 5=no material issues observed IN THE ASSESSED EVIDENCE, not proof of perfection. '
         'These are uncalibrated model editorial ratings, NOT Foxelli accuracy grades. Never manufacture a score without evidence. '
         'Use null and not_assessed when evidence is inadequate; absent audio means audio/lip_sync not_assessed. '
+        'An abstention still needs a nonempty checks list and limitations list, for example '
+        '{"category":"lip_sync","status":"not_assessed","score":null,"rationale":"No clear speaking mouth was sampled.",'
+        '"evidence_ids":[],"limitations":["Only short windows are available."],"checks":["Speaking-mouth visibility checked."]}. '
+        'Each list of checks/limitations contains1–5 short nonblank strings. Do not output an empty track: '
+        'omit tracks without two source moments; use empty track arrays when no recurring entity is supported. '
         'Do not convert the number of findings to a score. If a rating below5 identifies a concrete actionable defect, include '
         'that defect as a finding so its evidence can be checked. Every issue needs category, critical/minor severity, '
         'one actionable sentence, source start_ms/end_ms and supplied evidence_ids; verification=baseline_unverified. '
@@ -97,7 +102,90 @@ def prompt(prepared, images):
 
 def default_assessments(reason='This review did not run the category rating rubric.'):
     return [dict(category=c, status='not_assessed', score=None, rationale=reason,
-                 evidence_ids=[], limitations=['No validated video-quality score is available.'], checks=[]) for c in CATEGORIES]
+                 evidence_ids=[], limitations=['No validated video-quality score is available.'],
+                 checks=['No valid category assessment is available.']) for c in CATEGORIES]
+
+
+def parse_response(content):
+    """Isolate invalid records without repairing, guessing or rescoring model claims.
+
+    The wire schema stays strict. Invalid envelopes/JSON fail the whole call;
+    bounded, independently invalid records are withheld with explicit diagnostics.
+    Raw output belongs only in the private call audit, never public findings/logs.
+    """
+    if not isinstance(content, str) or len(content.encode('utf-8')) > 256 * 1024:
+        raise ValueError('Episode response exceeds its bounded envelope')
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError('Duplicate JSON object key')
+            result[key] = value
+        return result
+    def invalid_constant(value):
+        raise ValueError('Non-JSON numeric constant')
+    raw = json.loads(content, object_pairs_hook=unique_object, parse_constant=invalid_constant)
+    limits = {'issues':18, 'assessments':12, 'character_tracks':6, 'continuity_tracks':6}
+    if not isinstance(raw, dict) or set(raw) != set(limits):
+        raise ValueError('Invalid episode envelope fields')
+    if any(not isinstance(raw[key], list) or len(raw[key]) > limit for key, limit in limits.items()):
+        raise ValueError('Invalid episode array bounds')
+    result = {key:[] for key in limits}
+    diagnostics = []
+    invalid_categories = set()
+    valid_records = 0
+    for category in CATEGORIES:
+        matches = [item for item in raw['assessments'] if isinstance(item, dict) and item.get('category') == category]
+        try:
+            if len(matches) != 1:
+                raise ValueError('Missing or duplicated category')
+            assessment = Assessment.model_validate(matches[0]).model_dump()
+            valid_records += 1
+        except ValueError:
+            assessment = next(a for a in default_assessments('The model did not return one valid assessment for this category.') if a['category'] == category)
+            invalid_categories.add(category)
+            diagnostics.append({'section':'assessments', 'category':category, 'reason':'invalid_or_missing_assessment'})
+        result['assessments'].append(assessment)
+    for index, item in enumerate(raw['assessments']):
+        if not isinstance(item, dict) or item.get('category') not in CATEGORIES:
+            diagnostics.append({'section':'assessments', 'index':index, 'reason':'unknown_category'})
+    for section, model in [('issues', Issue), ('character_tracks', Track), ('continuity_tracks', Track)]:
+        for index, item in enumerate(raw[section]):
+            try:
+                parsed = model.model_validate(item).model_dump()
+                if section == 'issues':
+                    valid_records += 1
+                result[section].append(parsed)
+            except ValidationError:
+                diagnostics.append({'section':section, 'index':index, 'reason':'invalid_record'})
+                if section == 'issues':
+                    category = item.get('category') if isinstance(item, dict) else None
+                    invalid_categories.update([category] if category in CATEGORIES else CATEGORIES)
+    issue_ids = [item['id'] for item in result['issues']]
+    ambiguous_ids = {value for value in issue_ids if issue_ids.count(value) > 1}
+    for index, item in enumerate(result['issues']):
+        if item['id'] in ambiguous_ids:
+            valid_records -= 1
+            invalid_categories.add(item['category'])
+            diagnostics.append({'section':'issues', 'index':index, 'reason':'duplicate_identity'})
+    result['issues'] = [item for item in result['issues'] if item['id'] not in ambiguous_ids]
+    if not valid_records:
+        raise ValueError('No valid episode assessment or finding was returned')
+    result['_validation'] = {'diagnostics':diagnostics, 'invalid_categories':sorted(invalid_categories),
+                             'rejected_issue_count':sum(d['section']=='issues' for d in diagnostics)}
+    return result
+
+
+def grounded_tracks(records, prepared):
+    """Audit-only observations need actual transmitted frames at distinct moments."""
+    frames = {e['id']: e for e in image_evidence(prepared)}
+    retained = []
+    for item in records:
+        track = Track.model_validate(item).model_dump()
+        refs = set(track['evidence_ids'])
+        if refs <= frames.keys() and len({frames[ref]['timestamp_ms'] for ref in refs}) >= 2:
+            retained.append(track)
+    return retained
 
 
 def validate_assessments(raw, prepared, rejected_categories=()):
@@ -121,9 +209,12 @@ def validate_assessments(raw, prepared, rejected_categories=()):
                 reason='Direct audio evidence was not assessed.'
             elif a['category']=='lip_sync':
                 windows={dense[e].get('window_id') for e in selected if e in dense}
-                if 'audio-source' not in selected or not any(len({dense[e]['timestamp_ms'] for e in selected if e in dense and dense[e].get('window_id')==w})>=4 for w in windows):
+                audio_end = prepared.get('audio_duration_ms') or 0
+                if 'audio-source' not in selected or not any(len({dense[e]['timestamp_ms'] for e in selected if e in dense and dense[e].get('window_id')==w and dense[e]['timestamp_ms'] < audio_end})>=4 for w in windows):
                     reason='Synchronized audio and a dense mouth-motion sequence were insufficient.'
-        if a['category'] in rejected_categories:
+        elif a['status']=='not_applicable' and not selected:
+            reason='No affirmative source evidence supports the applicability judgment.'
+        if a['category'] in rejected_categories and a['status'] != 'not_assessed':
             reason='A related finding was withheld during evidence checks; the category rating needs reassessment.'
         if reason:
             a.update(status='not_assessed',score=None,rationale=reason,evidence_ids=[])

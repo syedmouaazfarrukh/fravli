@@ -1,4 +1,6 @@
-# Backend service implementation — M1
+# Backend service implementation
+
+> Current M2 extensions and validation gates: [episode assessments](../documents/20-EPISODE-ASSESSMENT.md) and [recovery/evaluation checkpoint](../documents/21-M2-VALIDATION-HANDOFF.md). The M1 sections below describe the original baseline. The experimental episode profile is disabled pending a successful live validation; fresh clones remain fixture-only.
 
 The backend runs as six separate containers: browser API, orchestrator, media worker, review worker, AI gateway and private media store. PostgreSQL and the frontend/gateway containers are composed at the repository root. `migrate` and `evals` are on-demand Docker targets. FFmpeg is installed only in the media worker image.
 
@@ -73,3 +75,10 @@ Direct Anthropic uses the common ledger, a current-lease check before its free e
 ## Visual selection and second-pass check
 
 `sampling.py` balances uniform coverage with heuristic cut pairs; `verification.py` bounds image evidence and structured model verdicts. The gateway supports `ENABLE_VISUAL_VERIFICATION=true` for OpenRouter/Anthropic, reserving $0.24 before up to two generations. `POST /v1/calls/record-held` requires a current stage fence and preserves failed-check audit data while leaving the ledger reservation held and non-replayable. Public output excludes audit payloads. [Quality correction contract](../documents/18-VISUAL-QUALITY-CORRECTION.md).
+
+
+## M2 episode output and source-audio contract
+
+The opt-in episode profile sends at most 48 context/detail/dense images and source-aligned mono16kHz WAV. `prepared.audio_duration_ms` records actual decoded audio, independent of transcription. Source-audio evidence is absent without valid provenance; the gateway verifies header duration and payload completeness. Audio/lip claims must stay inside the heard span. Character/continuity issue time identifies the later revealing frame.
+
+The strict wire schema remains in place. A bounded record parser withholds malformed independent records, preserving valid ones; unsupported ratings become null, never repaired numeric scores. Unusable envelopes/truncated responses fail. `usage.output_validation` carries static withholding diagnostics, not raw content. Private grounded character/prop observations and failed provider responses live only in `workflow.calls.result.audit`; public output excludes them. Valid usage is retained before content validation and held failures remain non-replayable. Metadata has no automatic purge yet, as disclosed above. No budget migration, release, reset or additional call is part of these changes.

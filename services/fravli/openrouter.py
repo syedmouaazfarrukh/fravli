@@ -161,7 +161,7 @@ def schema_diagnostics(error, model):
             for item in error.errors(include_url=False, include_context=False, include_input=False)[:12]]
 
 
-def review(prompt, images, observations, admission, audio=None, full_response=False):
+def review(prompt, images, observations, admission, audio=None, full_response=False, response_parser=None):
     """Caller has reserved the logical call. Every failure keeps that reservation."""
     if not 1 <= len(images) <= MAX_IMAGES:
         raise failure('provider_invalid_input', 'Frame count is outside the adapter limit.', held=True, status=422)
@@ -185,6 +185,9 @@ def review(prompt, images, observations, admission, audio=None, full_response=Fa
                      'max_price': {'prompt': 0.1, 'completion': 0.4, 'image': 0.0000001, 'request': 0}},
     }
     validation_stage = 'transport'
+    response_text = None
+    validated_usage = None
+    diagnostics = []
     try:
         with httpx.Client(timeout=120, trust_env=False, follow_redirects=False) as client:
             response = client.post(BASE_URL + '/chat/completions',
@@ -209,16 +212,6 @@ def review(prompt, images, observations, admission, audio=None, full_response=Fa
         # The request still pins only the checked google-ai-studio route.
         if payload['model'] != MODEL or reported_provider not in {None, 'Google', 'Google AI Studio'}:
             raise ValueError('Unexpected response route')
-        validation_stage = 'output_completion'
-        choices = payload['choices']
-        if len(choices) != 1 or choices[0]['finish_reason'] != 'stop':
-            raise ValueError('Incomplete model output')
-        validation_stage = 'output_schema'
-        try:
-            parsed = observations.model_validate_json(choices[0]['message']['content'])
-        except ValidationError as exc:
-            log.warning('openrouter schema diagnostics=%s', schema_diagnostics(exc, observations))
-            raise
         validation_stage = 'usage'
         raw_usage = payload.get('usage') or {}
         tokens = {}
@@ -234,7 +227,7 @@ def review(prompt, images, observations, admission, audio=None, full_response=Fa
         actual = decimal_value(cost) if cost is not None else None
         if actual is not None and actual > Decimal(admission['upper_usd']):
             raise ValueError('Provider exceeded reserved cost')
-        return (parsed.model_dump() if full_response else parsed.model_dump()['issues']), {
+        validated_usage = {
             'provider': 'openrouter', 'model': MODEL, 'upstream_provider': reported_provider,
             'requested_route': PROVIDER, 'generation_id': generation_id,
             'tokens': tokens, 'actual_cost_usd': str(actual) if actual is not None else None,
@@ -242,10 +235,35 @@ def review(prompt, images, observations, admission, audio=None, full_response=Fa
             'reserved_cost_usd': admission['upper_usd'],
             'cost_note': 'Provider-reported usage.cost; reservation retained independently. Missing cost is unknown.',
         }
+        validation_stage = 'output_completion'
+        choices = payload['choices']
+        if len(choices) != 1:
+            raise ValueError('Ambiguous model output')
+        response_text = choices[0]['message']['content']
+        if choices[0]['finish_reason'] != 'stop':
+            raise ValueError('Incomplete model output')
+        validation_stage = 'output_schema'
+        try:
+            if response_parser is not None:
+                parsed = response_parser(response_text)
+            else:
+                parsed = observations.model_validate_json(response_text).model_dump()
+        except ValidationError as exc:
+            diagnostics = schema_diagnostics(exc, observations)
+            log.warning('openrouter schema diagnostics=%s', diagnostics)
+            raise
+        return (parsed if full_response else parsed['issues']), validated_usage
     except httpx.TimeoutException:
         raise failure('provider_timeout', 'OpenRouter timed out; its reservation remains held.', held=True, status=504) from None
     except httpx.HTTPError:
         raise failure('provider_transport_error', 'OpenRouter transport failed; its reservation remains held.', held=True, status=502) from None
     except (ValueError, KeyError, IndexError, TypeError, AttributeError, InvalidOperation):
         log.warning('openrouter validation failed stage=%s', validation_stage)
-        raise failure('provider_invalid_response', 'OpenRouter returned invalid or incomplete output; its reservation remains held.', held=True, status=502) from None
+        error = failure('provider_invalid_response', 'OpenRouter returned invalid or incomplete output; its reservation remains held.', held=True, status=502)
+        # Private exception attributes are never part of HTTP detail or logs.
+        # The gateway persists them only to the fenced, operator-only held call.
+        if validated_usage is not None:
+            error.private_usage = validated_usage
+            error.private_audit = {'validation_stage':validation_stage, 'schema_diagnostics':diagnostics,
+                                   'response_text':response_text if isinstance(response_text, str) and len(response_text.encode('utf-8')) <= 256 * 1024 else None}
+        raise error from None

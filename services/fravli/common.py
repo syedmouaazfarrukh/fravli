@@ -155,9 +155,11 @@ def context_evidence(prepared):
                'kind': 'transcript', 'text': e['text']} for e in transcript.get('segments', [])]
     audio = [{'id': f'audio-{i}', 'timestamp_ms': e['start_ms'], 'end_ms': e['end_ms'],
               'kind': 'audio', 'text': e['description']} for i, e in enumerate(prepared.get('audio_analysis', {}).get('segments', []))]
-    source = ([{'id':'audio-source', 'timestamp_ms':0, 'end_ms':prepared['duration_ms'], 'kind':'audio',
+    audio_duration = prepared.get('audio_duration_ms')
+    source = ([{'id':'audio-source', 'timestamp_ms':0, 'end_ms':audio_duration, 'kind':'audio',
                 'text':'Source-aligned audio recording. Listen to the cited moment in the video; this is not a verified transcript.'}]
-              if prepared.get('episode_evidence_version') == 1 and prepared.get('audio_key') else [])
+              if prepared.get('episode_evidence_version') == 1 and prepared.get('audio_key')
+              and type(audio_duration) is int and 0 < audio_duration <= prepared['duration_ms'] else [])
     return speech + audio + source
 
 
@@ -186,6 +188,9 @@ def review_coverage(mode, prepared, usage, status):
                 item.update(status='partial',reason='Opening hook, pacing and ending assessed from sampled sequence and available dialogue/audio. Editorial ratings are subjective and uncalibrated.')
             elif item['category']=='audio' and usage.get('audio_analyzed'):
                 item.update(status='partial',reason='Source audio assessed for voice consistency, cutoffs and level transitions alongside local signal checks. Model judgments need listening review; no reference script or validated speaker identity.')
+                audio_duration = prepared.get('audio_duration_ms')
+                if type(audio_duration) is int and audio_duration < prepared['duration_ms']:
+                    item['reason'] += f' Decoded audio ends at {audio_duration / 1000:.3f}s; the remaining timeline was not assessed.'
             elif item['category']=='lip_sync' and usage.get('audio_analyzed') and prepared.get('temporal_evidence'):
                 item.update(status='partial',reason='Experimental synchronized audio and dense local frame-window inspection. No calibrated phoneme alignment detector; only selected windows are checked. May abstain when no speaking face is resolved.')
     return result
@@ -225,10 +230,17 @@ def validate_issues(raw, prepared, mode):
                 raise ValueError('Story finding must start inside referenced transcript dialogue')
         if issue.category == 'audio' and kinds != {'audio'}:
             raise ValueError('Audio findings require signal evidence')
+        if episode and issue.category in {'audio', 'lip_sync'}:
+            audio_source = evidence.get('audio-source')
+            if ('audio-source' not in issue.evidence_ids or not audio_source
+                    or issue.start_ms >= audio_source['end_ms'] or issue.end_ms > audio_source['end_ms']):
+                raise ValueError('Audiovisual finding must lie within the decoded source audio')
         if issue.category == 'lip_sync':
             dense = {e['id']:e for e in prepared.get('temporal_evidence', [])}
             windows = {dense[e].get('window_id') for e in issue.evidence_ids if e in dense}
-            qualified = {w for w in windows if len({dense[e]['timestamp_ms'] for e in set(issue.evidence_ids) if e in dense and dense[e].get('window_id')==w})>=4}
+            audio_end = evidence.get('audio-source', {}).get('end_ms', 0)
+            qualified = {w for w in windows if len({dense[e]['timestamp_ms'] for e in set(issue.evidence_ids)
+                if e in dense and dense[e].get('window_id')==w and dense[e]['timestamp_ms'] < audio_end})>=4}
             valid_windows = [w for w in prepared.get('temporal_windows', []) if w.get('id') in qualified]
             if not episode or 'audio-source' not in issue.evidence_ids or not qualified:
                 raise ValueError('Lip sync requires direct audio plus a dense sequence')
@@ -241,6 +253,8 @@ def validate_issues(raw, prepared, mode):
         if issue.category in {'continuity', 'character_consistency'}:
             if len({evidence[e]['timestamp_ms'] for e in issue.evidence_ids}) < 2:
                 raise ValueError('Comparison needs distinct source moments, not alternate resolutions')
+            if abs(issue.start_ms - max(evidence[e]['timestamp_ms'] for e in issue.evidence_ids)) > 1500:
+                raise ValueError('Comparison must localize the later revealing source moment')
             hashes = [evidence[e].get('sha256') for e in issue.evidence_ids]
             if all(hashes) and len(set(hashes)) < 2:
                 raise ValueError('A visible change cannot be supported by byte-identical image evidence')
