@@ -121,7 +121,9 @@ def analyze_wav(path, duration_ms) -> dict:
     segments.sort(key=lambda segment: (segment['start_ms'], segment['kind']))
     reason = ('Local signal checks only: near-silence and possible digital clipping, localized in 20 ms windows. '
               'No speech clarity, voice consistency, story, or lip-sync analysis; observations need listening review.')
-    if offset < duration_ms * SAMPLE_RATE // 1000:
+    # Video duration is rounded to integer milliseconds; PCM ends on a sample.
+    # Do not present sub-millisecond rounding as an unchecked audio tail.
+    if duration_ms * SAMPLE_RATE // 1000 - offset > SAMPLE_RATE // 1000:
         reason += ' Decoded audio ends before the video; the remaining timeline was not checked.'
     if len(segments) > MAX_SEGMENTS:
         reason += ' Only the first 30 observations are shown.'

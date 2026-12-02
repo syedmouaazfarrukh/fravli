@@ -164,3 +164,71 @@ print(json.dumps(demo_budget(r)))
     loser = next(body for body in bodies if body.call_id != winner)
     again = admit(loser)
     assert again['status'] == 429 and again['detail']['code'] == 'demo_budget_exhausted'
+
+
+def test_held_outcome_retains_reservation_and_cannot_replay_or_cross_stage(isolated_database, monkeypatch):
+    """A verifier failure can retain audit evidence, never turn uncertainty into credit."""
+    dsn = isolated_database
+    # These test-only limits apply solely to the fixture's disposable database.
+    monkeypatch.setenv('DEMO_BUDGET_USD', '.48')
+    monkeypatch.setenv('REVIEW_BUDGET_USD', '.24')
+    monkeypatch.setenv('DAILY_BUDGET_USD', '.48')
+    job, stage, other_stage = uuid4(), uuid4(), uuid4()
+    worker = 'held-outcome-test'
+    with psycopg.connect(dsn) as conn:
+        conn.execute("INSERT INTO workflow.jobs VALUES (%s,'analyzing')", (job,))
+        for stage_id in (stage, other_stage):
+            conn.execute("INSERT INTO workflow.stages VALUES (%s,%s,'running',1,%s,now()+interval '5 minutes')",
+                         (stage_id, job, worker))
+    reservation = orchestrator.Reservation(call_id=f'{job}:visual-baseline-v1', job_id=str(job),
+        stage_id=str(stage), worker=worker, fence=1, upper_usd=Decimal('.24'))
+    assert orchestrator.reserve(reservation, request()) == {'admitted': True}
+    result = {'issues': [], 'usage': {'verification_status': 'unavailable'}}
+    usage = {'candidates_received': 1, 'rejected_candidates': 1, 'verification_status': 'unavailable'}
+    held = orchestrator.HeldOutcome(call_id=reservation.call_id, stage_id=str(stage),
+        worker=worker, fence=1, result=result, usage=usage)
+    assert orchestrator.record_held(held, request()) == {'status': 'reserved'}
+
+    def assert_retained():
+        with psycopg.connect(dsn, row_factory=dict_row) as conn:
+            rows = conn.execute('SELECT * FROM workflow.calls').fetchall()
+        assert len(rows) == 1
+        row = rows[0]
+        assert row['call_id'] == reservation.call_id and row['stage_id'] == stage
+        assert row['fence'] == 1 and row['status'] == 'reserved'
+        assert row['reserved_usd'] == Decimal('.24')
+        assert row['result'] == result and row['usage'] == usage
+        view = orchestrator.demo_budget(request())
+        assert Decimal(view['held_usd']) == Decimal('.24')
+        assert Decimal(view['allocated_usd']) == 0
+        assert Decimal(view['remaining_usd']) == Decimal('.24')
+
+    assert_retained()
+    # Presence of saved results must never take reserve's settled-cache path.
+    with pytest.raises(HTTPException) as replay:
+        orchestrator.reserve(reservation, request())
+    assert replay.value.status_code == 409
+
+    # A different valid stage in the same job has a valid lease but cannot alter
+    # the reservation. Neither can a different worker or a stale lease fence.
+    for update in ({'stage_id': str(other_stage)}, {'worker': 'wrong-worker'}, {'fence': 2}):
+        with pytest.raises(HTTPException) as denied:
+            orchestrator.record_held(held.model_copy(update={**update, 'result': {'issues': ['invalid overwrite']}}), request())
+        assert denied.value.status_code == 409
+        assert_retained()
+
+    with psycopg.connect(dsn) as conn:
+        conn.execute('UPDATE workflow.stages SET fence=2 WHERE id=%s', (stage,))
+    # An expired holder fails lease validation; the new holder has a valid
+    # current lease but cannot overwrite an older reservation's audit record.
+    for fence in (1, 2):
+        with pytest.raises(HTTPException) as denied:
+            orchestrator.record_held(held.model_copy(update={'fence': fence}), request())
+        assert denied.value.status_code == 409
+        assert_retained()
+    with psycopg.connect(dsn) as conn:
+        conn.execute("UPDATE workflow.stages SET fence=1,lease_until=now()-interval '1 second' WHERE id=%s", (stage,))
+    with pytest.raises(HTTPException) as expired:
+        orchestrator.record_held(held, request())
+    assert expired.value.status_code == 409
+    assert_retained()

@@ -37,7 +37,7 @@ class OpenRouterTests(unittest.TestCase):
         self.environment.start()
         self.addCleanup(self.environment.stop)
         self.images = [({'id': 'frame', 'timestamp_ms': 1000}, 'encoded-jpeg')]
-        self.admission = {'upper_usd': '0.12', 'price_bound_usd': '0.1056792',
+        self.admission = {'upper_usd': '0.12', 'price_bound_usd': '0.1056816',
                           'excluded_providers': ['google-ai-studio/flex', 'google-ai-studio/priority']}
         self.payload = {'model': adapter.MODEL, 'provider': 'Google AI Studio',
                         'choices': [{'finish_reason': 'stop', 'message': {'content': '{"issues":[]}'}}]}
@@ -64,7 +64,7 @@ class OpenRouterTests(unittest.TestCase):
 
     def test_exact_cost_bound_and_catalog_drift(self):
         upper, excluded = adapter.validate_catalog(catalog())
-        self.assertEqual(upper, Decimal('0.1056792'))
+        self.assertEqual(upper, Decimal('0.1056816'))
         self.assertEqual(excluded, self.admission['excluded_providers'])
         mutations = [lambda d: d['architecture'].update(input_modalities=['text']),
             lambda d: d['endpoints'][0].update(context_length=2000000),
@@ -251,7 +251,7 @@ class OpenRouterTests(unittest.TestCase):
         self.assertEqual(response.json()['issues'], [])
         self.assertEqual(response.json()['usage']['rejected_candidates'], 1)
         self.assertEqual(calls, ['price', 'reserve', 'infer', 'settle'])
-        self.assertEqual(gather.call_args.args[1], 24)
+        self.assertEqual(gather.call_args.args[1], 48)
         self.assertEqual(rpc.call_count, 2)
 
     def test_gateway_preserves_safe_budget_codes_and_blocks_ambiguous_reservations(self):

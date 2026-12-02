@@ -48,7 +48,7 @@ class AiBoundaryTests(unittest.TestCase):
         self.assertEqual(response.status_code, 422)
 
     def test_selection_is_bounded_and_keeps_first_last(self):
-        evidence = [{"id": str(i)} for i in range(100)]
+        evidence = [{"id": str(i), "timestamp_ms": i * 500} for i in range(100)]
         chosen = choose_evidence(evidence, 24)
         self.assertEqual(len(chosen), 24)
         self.assertEqual(chosen[0], evidence[0])

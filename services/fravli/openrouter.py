@@ -21,7 +21,7 @@ MODEL = 'google/gemini-2.5-flash-lite'
 PROVIDER = 'google-ai-studio'
 CONTEXT = 1048576
 MAX_OUTPUT = 2048
-MAX_IMAGES = 24
+MAX_IMAGES = 48
 PRICES = {
     'prompt': '0.0000001', 'completion': '0.0000004', 'image': '0.0000001',
     'audio': '0.0000003', 'input_audio_cache': '0.00000003', 'web_search': '0.014',

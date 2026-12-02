@@ -103,6 +103,17 @@ def coverage(mode):
          for category in ['lip_sync', 'audio', 'story']]
 
 
+def visual_verification_enabled(profile_id):
+    return (profile_id in {'openrouter-frames', 'anthropic-frames'}
+            and os.getenv('ENABLE_VISUAL_VERIFICATION', 'false').lower() == 'true')
+
+
+def profile_allowance(profile_id, env_name):
+    from .budget import money, decimal_string
+    amount = money(os.getenv(env_name, '0.12'))
+    return decimal_string(amount * (2 if visual_verification_enabled(profile_id) else 1))
+
+
 def profiles():
     live = os.getenv('ENABLE_LIVE_AI', 'false').lower() == 'true'
     return [
@@ -111,7 +122,7 @@ def profiles():
         {'id': 'openrouter-frames', 'name': 'OpenRouter · frames and dialogue',
          'description': 'Cloud review using Gemini Flash Lite through OpenRouter. Sampled frames and available automatic transcript leave this device.',
          'available': live and os.getenv('ENABLE_OPENROUTER', 'false').lower() == 'true' and bool(os.getenv('OPENROUTER_MODEL')),
-         'minimum_allowance_usd': os.getenv('OPENROUTER_CALL_RESERVATION_USD', '0.12'),
+         'minimum_allowance_usd': profile_allowance('openrouter-frames', 'OPENROUTER_CALL_RESERVATION_USD'),
          'mode': 'live', 'coverage': coverage('live'), 'reason': None if live else 'Live inference is disabled by the operator.'},
         {'id': 'gemini-frames', 'name': 'Gemini · frames and dialogue', 'description': 'Cloud review; sends sampled frames and available automatic transcript to the configured Gemini model.',
          'minimum_allowance_usd': os.getenv('MODEL_CALL_RESERVATION_USD', '2'),
@@ -123,7 +134,7 @@ def profiles():
         {'id': 'anthropic-frames', 'name': 'Anthropic · frames and dialogue',
          'description': 'Cloud review with Claude Haiku. Sampled frames and available transcript leave this device.',
          'available': live and os.getenv('ENABLE_ANTHROPIC', 'false').lower() == 'true' and bool(os.getenv('ANTHROPIC_MODEL')),
-         'minimum_allowance_usd': os.getenv('ANTHROPIC_CALL_RESERVATION_USD', '0.12'),
+         'minimum_allowance_usd': profile_allowance('anthropic-frames', 'ANTHROPIC_CALL_RESERVATION_USD'),
          'mode': 'live', 'coverage': coverage('live'), 'reason': None if live else 'Live inference is disabled by the operator.'},
     ]
 

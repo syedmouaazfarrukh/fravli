@@ -1,5 +1,7 @@
 # OpenRouter demo allowance and user errors
 
+> Current verified-profile accounting: up to two calls reserve $0.24 per review within the unchanged $2 lifetime cap. See [the later visual quality correction](18-VISUAL-QUALITY-CORRECTION.md); historical single-call measurements below remain unchanged.
+
 Current implementation, December 2, 2026. This is a local runtime change; no GCP deployment or reviewer-accuracy claim follows from it. The original five-video authorization is $3 total including retries and verification. The local demo uses a stricter **$2 shared lifetime allowance**, covering the owned-clip smoke test and subsequent evaluations together.
 
 ## What runs where

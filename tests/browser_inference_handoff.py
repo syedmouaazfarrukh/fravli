@@ -72,7 +72,7 @@ with sync_playwright() as pw:
     assert pending
     page.get_by_role('button',name='Run AI review',exact=True).click()
     page.wait_for_url('**/studio/reviews/'+LIVE_ID)
-    expect(page.get_by_role('heading',name='No verified findings')).to_be_visible()
+    expect(page.get_by_role('heading',name='No findings retained')).to_be_visible()
     for request in pending:request.fulfill(json={'issues':[ISSUE]})
     # A same-origin roundtrip lets the old response callback settle before inspection.
     page.evaluate("async()=>{await fetch('/api/demo-budget'); await new Promise(requestAnimationFrame);}")

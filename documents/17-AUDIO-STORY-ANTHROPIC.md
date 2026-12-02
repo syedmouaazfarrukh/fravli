@@ -1,5 +1,7 @@
 # Audio, dialogue and Anthropic — M2 build slice
 
+> Current verified-profile accounting: up to two calls reserve $0.24 per review within the unchanged $2 lifetime cap. See [the later visual quality correction](18-VISUAL-QUALITY-CORRECTION.md); historical single-call measurements below remain unchanged.
+
 December 2, 2026. Mo authorized continuing the build after the live visual review worked. The supplied email confirms Saturday December 5 submission, Anthropic as Foxelli's usual provider, an offered API key, and approximately 5–10 test videos of 1–2 minutes. The key has not arrived. These facts replace earlier deadline/provider assumptions; private correspondence remains outside Git.
 
 ## What this slice implements

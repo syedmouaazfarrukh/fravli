@@ -70,6 +70,13 @@ class AudioChecks(unittest.TestCase):
         self.assertEqual(result['segments'], [])
         self.assertIn('remaining timeline was not checked', result['reason'])
 
+    def test_submillisecond_sample_rounding_is_not_missing_audio(self):
+        samples = tone(1)
+        result = analyze_wav(self.write(samples[:-5]), 1000)
+        self.assertNotIn('remaining timeline', result['reason'])
+        result = analyze_wav(self.write(samples[:-32]), 1000)
+        self.assertIn('remaining timeline', result['reason'])
+
     def test_partial_final_window_is_bounded_to_video(self):
         result = analyze_wav(self.write([0] * 40000), 2001)
         self.assertEqual(result['segments'][0]['end_ms'], 2001)

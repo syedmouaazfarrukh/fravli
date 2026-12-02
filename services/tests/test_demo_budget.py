@@ -26,7 +26,7 @@ def test_defaults_and_exact_decimal_totals(monkeypatch):
     for key in ['DEMO_BUDGET_USD','REVIEW_BUDGET_USD','DAILY_BUDGET_USD','DEMO_EXPIRES_AT']:
         monkeypatch.delenv(key, raising=False)
     limits=BudgetConfig.from_env()
-    assert limits == config()
+    assert limits == config(review=".24")
     view=allowance(limits, Decimal('.10'), Decimal('.20'))
     assert view['remaining_usd']=='1.70'
     assert view['allocated_usd']=='0.10'

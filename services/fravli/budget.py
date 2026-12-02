@@ -61,7 +61,7 @@ class BudgetConfig:
             except ValueError:
                 raise BudgetUnavailable('Invalid demo expiry') from None
         return cls(money(os.getenv('DEMO_BUDGET_USD', '2')),
-                   money(os.getenv('REVIEW_BUDGET_USD', '0.20')),
+                   money(os.getenv('REVIEW_BUDGET_USD', '0.24')),
                    money(os.getenv('DAILY_BUDGET_USD', '2')), parsed)
 
 

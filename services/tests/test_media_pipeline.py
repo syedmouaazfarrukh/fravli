@@ -49,6 +49,9 @@ def test_prepare_uses_actual_timestamps_and_produces_playable_proxy(tmp_path, mo
     assert result['timeline_map']=={'source_origin_ms':3000,'proxy_origin_ms':0,'speed':1}
     assert result['evidence'][0]['timestamp_ms']==0
     assert result['evidence'][0]['source_pts_ms']==3000
+    assert result['sampler_version']=='uniform-shot-balanced-v1'
+    assert result['scene_detection_status']=='ready'
+    assert all(0 < point < result['duration_ms'] for point in result['scene_timestamps_ms'])
     times=[e['timestamp_ms'] for e in result['evidence']]
     assert times==sorted(times) and 4<=len(times)<=6
     assert all(480<=b-a<=550 for a,b in zip(times,times[1:]))
@@ -180,3 +183,40 @@ def test_long_episode_preserves_evidence_after_three_minutes(tmp_path, monkeypat
     monkeypatch.setattr(worker,'MAX_DURATION',180)
     with pytest.raises(ValueError,match='180 seconds'):
         worker.prepare(stage,threading.Event())
+
+
+@pytest.mark.skipif(not shutil.which('ffmpeg'), reason='FFmpeg is required for real decoder tests')
+@pytest.mark.parametrize('scene_failure', [False, True])
+def test_prepare_retains_half_second_evidence_and_optional_cut_cues(tmp_path, monkeypatch, scene_failure):
+    source=tmp_path/'cut.mp4'
+    subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','color=black:size=64x64:rate=24:duration=1.5',
+                    '-f','lavfi','-i','color=white:size=64x64:rate=24:duration=1.5',
+                    '-filter_complex','[0:v][1:v]concat=n=2:v=1:a=0[v]','-map','[v]',
+                    '-c:v','libx264','-threads','1','-output_ts_offset','3',str(source)],check=True)
+    original=source.read_bytes()
+    class Stream:
+        def __enter__(self): return self
+        def __exit__(self,*_): pass
+        def raise_for_status(self): pass
+        def iter_bytes(self,size): yield original
+    class Client:
+        def __init__(self,*_,**__): pass
+        def __enter__(self): return self
+        def __exit__(self,*_): pass
+        def stream(self,*_,**__): return Stream()
+    monkeypatch.setattr(worker.httpx,'Client',Client)
+    monkeypatch.setattr(worker,'store_file',lambda path,key,token:{'sha256':hashlib.sha256(path.read_bytes()).hexdigest()})
+    original_execute=worker.execute
+    def execute(command,stop,timeout=240):
+        if scene_failure and command[-3:]==['-f','null','-']:
+            raise ValueError('Synthetic scene detection failure')
+        return original_execute(command,stop,timeout)
+    monkeypatch.setattr(worker,'execute',execute)
+    stage={'asset_id':'asset','media_token':'unused','input':{'source_key':'source.bin'},'id':'stage','fence':1}
+    result=worker.prepare(stage,threading.Event())
+    assert result['source_start_ms']==3000
+    assert [frame['timestamp_ms'] for frame in result['evidence']]==[0,500,1000,1500,2000,2500]
+    assert [frame['source_pts_ms'] for frame in result['evidence']]==[3000,3500,4000,4500,5000,5500]
+    assert result['scene_timestamps_ms']==([] if scene_failure else [1500])
+    assert result['scene_detection_status']==('unavailable' if scene_failure else 'ready')
+    orchestrator.validate_media_manifest(result,'asset')

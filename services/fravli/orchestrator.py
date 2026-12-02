@@ -192,6 +192,11 @@ def validate_media_manifest(result, asset_id):
     if any(not e.get('key','').startswith(expected_prefix) for e in evidence) or not result.get('proxy_key','').startswith(expected_prefix):
         raise HTTPException(422, 'Cross-asset evidence denied')
     try:
+        from .sampling import validate_sampling_metadata
+        validate_sampling_metadata(result)
+    except (ValueError, TypeError):
+        raise HTTPException(422, 'Invalid scene sampling metadata') from None
+    try:
         from .audio import AudioAnalysis
         from .transcript import validate_transcript
         if 'audio_analysis' in result:
@@ -325,3 +330,24 @@ def settle(body: Settlement, request: Request):
         if not changed:
             raise HTTPException(409, 'Call reservation missing or already settled')
     return {'status': 'settled'}
+
+
+class HeldOutcome(Fence):
+    call_id: str
+    stage_id: str
+    result: dict
+    usage: dict
+
+
+@app.post('/v1/calls/record-held')
+def record_held(body: HeldOutcome, request: Request):
+    """Retain diagnostic results without settling, refunding, or permitting replay."""
+    authorize(request, 'orchestrator')
+    with database() as conn:
+        locked_stage(conn, body.stage_id, body)
+        changed = conn.execute(
+            "UPDATE workflow.calls SET result=%s,usage=%s WHERE call_id=%s AND stage_id=%s AND fence=%s AND status='reserved'",
+            (Jsonb(body.result), Jsonb(body.usage), body.call_id, body.stage_id, body.fence)).rowcount
+        if not changed:
+            raise HTTPException(409, 'Current held call reservation not found')
+    return {'status': 'reserved'}

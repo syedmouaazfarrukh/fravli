@@ -17,6 +17,7 @@ import httpx
 from .errors import public_failure
 from .audio import analyze_wav
 from .transcript import validate_transcript
+from .sampling import SAMPLER_VERSION, scene_command, scene_timestamps
 
 from .common import (AI_GATEWAY_URL, MAX_DURATION, MEDIA_STORE_URL, ORCHESTRATOR_URL,
                      log, media_headers, rpc, uid, validate_issues)
@@ -114,6 +115,18 @@ def prepare(stage, stop):
         paths = sorted(root.glob('frame-*.jpg'))
         if not paths or len(paths) != len(timestamps):
             raise ValueError('Decoded evidence timestamp mapping is incomplete')
+        # A separate small-frame pass adds cut cues without resizing/replacing
+        # the source evidence. Cues are optional; decoder failure retains the
+        # uniform visual path and explicitly records unavailable detection.
+        scene_points, scene_status = [], 'unavailable'
+        try:
+            _, scene_log = execute(scene_command(source), stop, 120)
+            scene_points = scene_timestamps(scene_log, source_start, round(duration * 1000))
+            scene_status = 'ready'
+        except Cancelled:
+            raise
+        except (ValueError, OSError):
+            log.warning('optional scene detection unavailable')
         prefix = f'{asset}/{stage["id"]}-{stage["fence"]}'
         proxy_key = prefix + '-proxy.mp4'
         store_file(proxy, proxy_key, token)
@@ -156,7 +169,9 @@ def prepare(stage, stop):
                 transcript = {**transcript, 'status': 'unavailable', 'segments': [], 'reason': 'processing_failed'}
                 if audio_analysis['status'] != 'partial':
                     audio_analysis['reason'] = 'Audio decoding or signal checks could not complete.'
-        return {'schema_version':1,'extractor_version':'m2-audio-dialogue-v1','duration_ms':duration_ms,
+        return {'schema_version':1,'extractor_version':'m2-shot-audio-dialogue-v2','duration_ms':duration_ms,
+                'sampler_version':SAMPLER_VERSION, 'scene_timestamps_ms':scene_points,
+                'scene_detection_status':scene_status,
                 'width':width,'height':height,'rotation':rotation,'source_start_ms':round(source_start*1000),
                 'audio_offset_ms':round((float(audio.get('start_time',source_start))-source_start)*1000) if audio else None,
                 'has_audio':bool(audio),'source_sha256':hasher.hexdigest(),'proxy_key':proxy_key,
@@ -170,7 +185,7 @@ def review(stage, stop):
     result = rpc('POST',AI_GATEWAY_URL,'/v1/analyze','ai',json={
         'stage_id':stage['id'],'review_id':stage['review_id'],'asset_id':stage['asset_id'],
         'worker':stage['worker'],'fence':stage['fence'],'profile_id':stage['profile_id'],
-        'prepared':stage['prepared'],'media_token':stage['media_token']},timeout=180)
+        'prepared':stage['prepared'],'media_token':stage['media_token']},timeout=480)
     if stage['profile_id'] != 'fixture':
         signal_issues = []
         for index, item in enumerate(stage['prepared'].get('audio_analysis', {}).get('segments', [])):

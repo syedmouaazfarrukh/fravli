@@ -68,3 +68,7 @@ Mo requested reuse of the existing OpenRouter connection, an additional spending
 ## December 2 — next build authorized and Foxelli provider confirmed
 
 Mo reported the real review works and requested continued implementation. User-pasted correspondence confirms Saturday December 5 submission, Anthropic as Foxelli's provider, an offered key and 5–10 videos of 1–2 minutes. Build the audio/dialogue slice and Anthropic connection without enabling an absent credential or lifting the shared $2 cap. Optional tiny CPU speech is isolated and bounded; the failed local vision models remain unloaded. Audio/story stay partial and lip sync unsupported until actual evidence supports stronger coverage. [Build contract and manual handoff](17-AUDIO-STORY-ANTHROPIC.md). This authorizes work, not milestone closure.
+
+## 2026-12-02 — respond to observed review quality failure
+
+Mo reported a false visual comparison and missed issues. Implemented generic scene-aware selection and a bounded same-model second pass, without episode-specific inference rules or reference-note input. The $2 lifetime ceiling is unchanged; the operator per-review default increases from $0.20 to $0.24 to admit two separately bounded $0.12 generations up front. No historical reservation is released. Same-model acceptance remains unverified by a human; milestone approval is pending. See [quality correction](18-VISUAL-QUALITY-CORRECTION.md).

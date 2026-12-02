@@ -10,6 +10,8 @@ Fravli is a video-review studio in development, starting with short, AI-generate
 
 [Visual blueprint PDF](documents/Fravli-Blueprint.pdf) · [Product vision](documents/10-PRODUCT-VISION.md) · [Architecture](documents/02-ARCHITECTURE.md) · [Models and stack](documents/03-TECH-STACK.md) · [Evaluation](documents/06-EVALUATION.md) · [Local/GCP runbook](documents/07-OPERATIONS.md) · [Hosting preflight](documents/13-HOSTING-PREFLIGHT.md) · [BYOK and guest-review plan](documents/12-PROVIDER-AND-DEMO-PLAN.md) · [Implementation plan](documents/04-IMPLEMENTATION-PLAN.md) · [Research and skills](documents/09-RESEARCH-AND-SKILLS.md)
 
+Latest quality correction: [scene-aware sampling, a separate visual check, and the limits still missing](documents/18-VISUAL-QUALITY-CORRECTION.md). A confirmed false positive prompted this change; no validated accuracy claim is made.
+
 ## What we are building
 
 Foxelli's brief calls for a minimal web application that reviews a video without a script, cast list or other input. Each finding needs a timecode, category, one-sentence description and severity (`critical` or `minor`). Selecting it must seek the player to that moment.
@@ -22,7 +24,7 @@ Foxelli's brief calls for a minimal web application that reviews a video without
 | Audio | Abrupt cuts, level jumps, missing speech, inconsistent voice where evidence supports it | Additional |
 | Story | Opening hook, slow passages, ending/cliffhanger | Additional |
 
-The first Foxelli delivery needs no signup. Mo’s expanded product direction adds a branded light/dark studio, a separate marketing site, and later accounts, a persistent library and creator coaching. AI editing and version management come later; evidence quality remains the first delivery priority. An empty issue list means **no verified findings under the recorded coverage**, not proof that the video is flawless.
+The first Foxelli delivery needs no signup. Mo’s expanded product direction adds a branded light/dark studio, a separate marketing site, and later accounts, a persistent library and creator coaching. AI editing and version management come later; evidence quality remains the first delivery priority. An empty issue list means **no retained suggestions under the recorded coverage**, not proof that the video is flawless.
 
 The brief assigns 40% to issues found, 25% to false positives, 15% to approach, 10% to timecodes, and 10% to cost/speed. Its reported roughly 20% baseline is Foxelli's result, not a benchmark we have reproduced. The supplied example package is now available privately. It contains five episodes with multiple cuts and version-specific strategist notes; the [dataset-specific protocol](documents/15-FOXELLI-EVALUATION-PROTOCOL.md) governs evaluation. These supplied examples are development/calibration data. Any separate unseen assessment episodes remain external holdouts. The original brief is retained locally in ignored `source/`.
 
@@ -67,7 +69,7 @@ Findings describe supported defects; a later **Coaching** tab offers subjective 
 
 ![Illustrated review workflow](documents/assets/fravli-review-flow.png)
 
-M1 currently prepares real source-aligned frames and supports a sampled-image baseline. The comparisons, cast map, crops and verification below are planned quality work, not claims about the current runtime. The main arrows show logical stage order. Workers claim stages from the orchestrator; the [sequence contract](documents/02-ARCHITECTURE.md#request-and-processing-lifecycle) specifies actual service calls.
+M1 currently prepares real source-aligned frames and supports a sampled-image baseline. Shot-aware frame selection and a bounded second model pass are now implemented; cast mapping, detail crops and dense audiovisual review remain planned. See the [visual quality correction](documents/18-VISUAL-QUALITY-CORRECTION.md) for the actual limits and evidence. The main arrows show logical stage order. Workers claim stages from the orchestrator; the [sequence contract](documents/02-ARCHITECTURE.md#request-and-processing-lifecycle) specifies actual service calls.
 
 1. **Map the evidence.** Validate and probe the video, preserve presentation timestamps, detect shot boundaries, extract representative frames and synchronized audio. Keep original-resolution evidence.
 2. **Understand the episode.** Create a provisional episode-local cast and scene map from the footage itself. Record uncertainty rather than forcing every person into a fixed identity.
@@ -85,7 +87,7 @@ Choose models through server-side **review profiles**, not hardcoded model IDs. 
 | Route | Intended use | Constraint |
 |---|---|---|
 | Gemini API / separately configured Vertex AI | Native video/audio context and targeted clips where the selected endpoint supports them | Sampling and modality support must be pinned and tested. [Video documentation](https://ai.google.dev/gemini-api/docs/video-understanding) |
-| OpenRouter frame adapter (implemented) | Pinned Gemini Flash Lite sampled-frame baseline | $0.12 call reservation under a $2 shared lifetime demo cap; no automatic fallback |
+| OpenRouter frame adapter (implemented) | Pinned Gemini Flash Lite sampled-frame baseline | $0.24 review reservation for up to two $0.12 calls under a $2 shared lifetime demo cap; no automatic fallback |
 | OpenAI vision adapter | Timestamped image sequences, paired frames and crops | Image support does not imply video or audio support. [Vision documentation](https://developers.openai.com/api/docs/guides/images-vision) |
 | Anthropic vision adapter | Image comparisons and verification | Validate limits and image handling for the chosen model. [Vision documentation](https://platform.claude.com/docs/en/build-with-claude/vision) |
 | Ollama adapter | Local image-capable models | Needs an actual vision model and enough hardware. [Vision documentation](https://docs.ollama.com/capabilities/vision) |

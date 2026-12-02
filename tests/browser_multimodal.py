@@ -51,7 +51,8 @@ REVIEW = {
         {'id': 'speech-1', 'start_ms': 1000, 'end_ms': 1800, 'text': STORY_TEXT},
         {'id': 'speech-2', 'start_ms': 5000, 'end_ms': 5700, 'text': SECOND_TEXT},
     ]},
-    'usage': {'rejected_candidates': 1},
+    'usage': {'rejected_candidates': 1, 'sampled_frames': 48, 'available_frames': 175,
+              'verification': {'status':'completed','selected':2,'accepted':1,'omitted':1,'capacity_withheld':0}},
     'coverage': [
         {'category': 'character_consistency', 'status': 'partial', 'reason': 'Sampled frames only.'},
         {'category': 'continuity', 'status': 'partial', 'reason': 'Sampled frames only.'},
@@ -127,6 +128,8 @@ with sync_playwright() as pw:
     page.goto(BASE + '/studio/reviews/' + REVIEW_ID, wait_until='networkidle')
     expect(page.get_by_role('status').filter(has_text='AI suggestion(s) were omitted')).to_be_visible()
     expect(page.get_by_role('heading', name='owned-multimodal-sample.mp4')).to_be_visible()
+    expect(page.locator('.review-caution').filter(has_text='48 of 175')).to_contain_text('retained 1 of 2')
+    expect(page.locator('.review-caution').filter(has_text='48 of 175')).to_contain_text('not human verification')
     expect(page.locator('.issue-card')).to_have_count(2)
     page.wait_for_function('document.querySelector("video")?.readyState >= 2')
     story = page.locator('.issue-card').filter(has_text=ISSUES[0]['description'])
@@ -176,6 +179,13 @@ with sync_playwright() as pw:
     seeked(page, 5)
     page.screenshot(path=str(OUTPUT / 'multimodal-mobile.png'), full_page=True, animations='disabled')
 
+    REVIEW['usage']['verification'].update(status='unavailable',error_code='provider_credits_exhausted')
+    page.reload(wait_until='networkidle')
+    expect(page.locator('.review-caution').filter(has_text='48 of 175')).to_contain_text('no usable credit')
+    REVIEW['usage']['verification'].update(status='not_needed',error_code=None)
+    page.reload(wait_until='networkidle')
+    expect(page.locator('.review-caution').filter(has_text='48 of 175')).to_contain_text('does not establish')
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     assert not mutations, mutations
     assert not unexpected, unexpected
     assert not errors, errors
