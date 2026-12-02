@@ -7,7 +7,10 @@ from .sampling import choose_evidence
 
 CATEGORIES = ('character_consistency', 'continuity', 'visual_defect', 'lip_sync', 'audio', 'story')
 RUBRIC_VERSION = 'fravli-editorial-1-to-5-v1'
-ASSESSMENT_POLICY_VERSION = 'findings-aligned-ratings-v3'
+ASSESSMENT_POLICY_VERSION = 'findings-aligned-ratings-v4'
+# Category judgments can span many supplied frames and dialogue segments.
+# Preserve every citation for grounding; never truncate to a convenient subset.
+ASSESSMENT_EVIDENCE_LIMIT = 128
 Category = Literal['character_consistency', 'continuity', 'visual_defect', 'lip_sync', 'audio', 'story']
 
 
@@ -16,7 +19,7 @@ class Assessment(StrictModel):
     status: Literal['assessed', 'not_assessed', 'not_applicable']
     score: StrictInt | None = Field(ge=1, le=5)
     rationale: str = Field(min_length=10, max_length=700)
-    evidence_ids: list[str] = Field(max_length=8)
+    evidence_ids: list[str] = Field(max_length=ASSESSMENT_EVIDENCE_LIMIT)
     limitations: list[str] = Field(min_length=1, max_length=5)
     checks: list[str] = Field(min_length=1, max_length=8)
 

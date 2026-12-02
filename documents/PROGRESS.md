@@ -199,3 +199,12 @@ Mo requested an increase after the dashboard reached $0 available ($6.68 allocat
 ## December 3 — additional review headroom
 
 Mo requested a further increase. Raised the local lifetime and daily allowance from $10 to $15, selecting a bounded $5 increment. The $.44 per-review limit, existing allocated usage and held reservations remain unchanged. No provider-wallet top-up, shared-key change, paid generation or milestone approval. Only the Fravli orchestrator was recreated.
+
+
+## December 3 — assessment citation-loss correction
+
+Mo reported four core scorecards unassessed in an episode review. Private raw-response inspection showed four category records rejected solely because their citation lists exceeded the eight-item schema limit (10/18/18/34 references). Lip sync independently abstained; Audio returned a provisional 5/5. Three visual suggestions were omitted separately: one unknown evidence reference, two failed visual consistency/alternative checks.
+
+Raised the assessment citation limit to 128 while retaining every citation and all grounding, modality and score-alignment guards; 129 remains invalid. Policy `findings-aligned-ratings-v4`. Offline replay recovers provisional character/continuity 5/5; visual/story remain withheld for unsupported deductions, lip sync remains unassessed, Audio 5/5 unchanged. This is structural recovery, not accuracy validation. Original review/audit unchanged; no paid call, cap change, reservation release or milestone approval.
+
+Validation:410 tests plus 126 subtests; 11 opt-in skips. Independent source review found no blocker. [Exact diagnosis and limits](24-ASSESSMENT-CITATION-FIX.md).

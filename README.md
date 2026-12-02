@@ -12,6 +12,8 @@ Fravli is a video-review studio in development, starting with short, AI-generate
 
 Latest quality correction: [scene-aware sampling, a separate visual check, and the limits still missing](documents/18-VISUAL-QUALITY-CORRECTION.md). A confirmed false positive prompted this change; no validated accuracy claim is made.
 
+**Latest correction:** [why category scores were discarded and the citation-limit fix](documents/24-ASSESSMENT-CITATION-FIX.md). New reviews preserve broader evidence citations; unsupported scores remain withheld.
+
 **Latest build:** six criterion cards explain the provisional 1–5 ratings and Foxelli provenance; the allowance is compact in the top bar and findings use a tabbed inspector. New consistency guards withhold contradictory scores and visual comparisons. These postbenchmark fixes are software-tested, not evidence of improved perception. All 95 original notes remain in the private evaluation ledger; no human-confirmed accuracy or official Foxelli grade is claimed. [Current M2 results and limitations](documents/23-M2-PROVIDER-COMPARISON.md).
 
 Current acceptance audit: [why coverage remains partial, why the latest run retained no findings, and the exact Foxelli scoring/definition-of-done gaps](documents/19-FOXELLI-ACCEPTANCE-AUDIT.md). Quality remains unfinished; capability labels are not benchmark scores.
