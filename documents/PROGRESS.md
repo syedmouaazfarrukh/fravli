@@ -189,3 +189,8 @@ Fixed the audio-plus-transcript citation rejection while retaining direct-audio/
 Neither fresh frame model generated AI findings on the matched cut; exact 48-frame hashes/times and transcript matched. Haiku also returned none on a second cut. The reference notes include editorial/temporal feedback excluded by the frame prompt or unsupported by sparse evidence; no quality improvement is claimed. The audio candidate's truth remains unresolved; structural acceptance is not source validation. All 95 original notes remain primary, with no human-confirmed metrics.
 
 Validation:403 tests plus 126 subtests,9 real API checks, independent route audit, fresh catalog preflight and source-hash matches in five rebuilt backends. All 11 services healthy. No new frontend code; no GCP deployment, email, milestone approval or tag. M2 remains open; next implementation hypothesis is a distinct subjective editorial/sequence review, measured separately from technical defects. [Full follow-up and current configuration](23-M2-PROVIDER-COMPARISON.md).
+
+
+## December 3 — increase allowance for user reviews
+
+Mo requested an increase after the dashboard reached $0 available ($6.68 allocated + $2.04 held). Applied a modest $10 lifetime and daily cap, selected by the operator in response to that request; the $.44 per-review bound is unchanged. Existing reservations remain intact, giving $1.28 of new review allowance. This changes Fravli’s local allowance only, not the OpenRouter wallet or shared key limits. No paid review was started, no held amount was released and no milestone was approved. Only the Fravli orchestrator needed recreation.
