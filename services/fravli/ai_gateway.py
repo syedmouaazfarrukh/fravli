@@ -11,6 +11,7 @@ from pydantic import Field
 
 from .common import (MEDIA_STORE_URL, ORCHESTRATOR_URL, Issue, StrictModel, authorize,
                      media_headers, profiles, rpc, validate_issues)
+from . import errors, openrouter
 
 app = FastAPI(title='Fravli AI gateway', docs_url=None, redoc_url=None)
 
@@ -150,26 +151,58 @@ def analyze(body: Analysis,request: Request):
     available=next((p for p in profiles() if p['id']==body.profile_id and p['available']),None)
     if not available:
         raise HTTPException(422,'Live inference profile is disabled or unconfigured')
-    if body.profile_id not in {'gemini-frames','ollama-vision'}:
+    if body.profile_id not in {'gemini-frames','ollama-vision','openrouter-frames'}:
         raise HTTPException(422,'Unknown provider adapter')
     if body.profile_id=='gemini-frames' and (not os.getenv('GEMINI_API_KEY') or float(os.getenv('MODEL_CALL_RESERVATION_USD','2'))<=0):
         raise HTTPException(503,'Gemini needs credentials and a positive configured call reservation')
     # Logical call identity survives a worker retry. An ambiguous call is never automatically repeated.
     prompt_version='ollama-visual-v2' if body.profile_id=='ollama-vision' else 'visual-baseline-v1'
     call_id=body.review_id+':visual-baseline-v1'
-    images=gather(body,24 if body.profile_id=='gemini-frames' else 8)
+    images=gather(body,8 if body.profile_id=='ollama-vision' else 24)
+    # Metadata GET makes no inference call. Drift fails before reserving any money.
+    checked=openrouter.preflight() if body.profile_id=='openrouter-frames' else None
+    upper=(checked['upper_usd'] if checked else
+           os.getenv('MODEL_CALL_RESERVATION_USD','2') if body.profile_id=='gemini-frames' else '0')
     # Revalidate the current lease and cancellation state AFTER bounded evidence fetching.
-    admission=rpc('POST',ORCHESTRATOR_URL,'/v1/calls/reserve','orchestrator',json={
-        'call_id':call_id,'job_id':body.review_id,'stage_id':body.stage_id,'worker':body.worker,'fence':body.fence,
-        'upper_usd':float(os.getenv('MODEL_CALL_RESERVATION_USD','2')) if body.profile_id=='gemini-frames' else 0})
+    try:
+        admission=rpc('POST',ORCHESTRATOR_URL,'/v1/calls/reserve','orchestrator',json={
+            'call_id':call_id,'job_id':body.review_id,'stage_id':body.stage_id,'worker':body.worker,'fence':body.fence,
+            'upper_usd':upper})
+    except httpx.HTTPStatusError as exc:
+        # Forward only a known code; remote messages/bodies are never public copy.
+        status=exc.response.status_code
+        code=None
+        try:
+            remote=exc.response.json().get('detail',{})
+            candidate=remote.get('code')
+            if isinstance(candidate,str) and candidate in errors.MESSAGES:
+                code=candidate
+        except (ValueError,TypeError,AttributeError):
+            pass
+        if status==409:
+            # An ambiguous existing call must never be treated as permission to
+            # send again. A stale lease conflict is also conservatively blocked.
+            raise HTTPException(409,{**errors.detail('provider_request_failed'),'reservation_held':True}) from None
+        if code:
+            raise HTTPException(status,{**errors.detail(code),'reservation_held':False}) from None
+        raise HTTPException(503,{**errors.detail('budget_unavailable'),'reservation_held':True}) from None
+    except httpx.HTTPError:
+        # A lost response cannot prove whether the reservation was committed.
+        raise HTTPException(503,{**errors.detail('budget_unavailable'),'reservation_held':True}) from None
     if 'cached' in admission:
         return admission['cached']
     started=time.monotonic()
     try:
-        issues,usage=gemini(body,images) if body.profile_id=='gemini-frames' else ollama(body,images)
+        if body.profile_id=='openrouter-frames':
+            issues,usage=openrouter.review(prompt(body,images),images,Observations,checked)
+        else:
+            issues,usage=gemini(body,images) if body.profile_id=='gemini-frames' else ollama(body,images)
         issues=validate_issues(issues,{**body.prepared,'evidence':[item for item,_ in images]},'live')
     except (httpx.HTTPError,ValueError,KeyError,IndexError):
         # Reservation remains held, because transport errors do not prove a provider did not charge.
+        if body.profile_id=='openrouter-frames':
+            raise openrouter.failure('provider_invalid_evidence',
+                'Model output referenced invalid evidence; its reservation remains held.',held=True,status=502) from None
         raise HTTPException(502,'Model request failed or returned invalid evidence; its reservation remains held') from None
     usage.update(mode='live',provider_calls=1,elapsed_seconds=round(time.monotonic()-started,3),
                  sampled_frames=len(images),available_frames=len(body.prepared['evidence']),

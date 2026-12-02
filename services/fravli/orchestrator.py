@@ -3,6 +3,7 @@ import asyncio
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from decimal import Decimal
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
@@ -12,7 +13,11 @@ from pydantic import Field
 from .common import (API_URL, MAX_DURATION, TERMINAL, StrictModel, authorize, capability, coverage, database,
                      log, rpc, uid, validate_issues)
 
+from .budget import (BudgetConfig, BudgetDenied, BudgetUnavailable, allowance,
+                     check_admission, unavailable_allowance)
+
 LEASE_SECONDS = int(os.getenv('LEASE_SECONDS', '90'))
+BUDGET_LOCK = 18730003
 
 
 def stage_capability(asset_id, kind):
@@ -244,7 +249,7 @@ class Reservation(Fence):
     call_id: str = Field(max_length=150)
     job_id: str
     stage_id: str
-    upper_usd: float = Field(ge=0, le=20)
+    upper_usd: Decimal = Field(ge=0, le=20, allow_inf_nan=False, max_digits=24, decimal_places=12)
 
 
 @app.post('/v1/calls/reserve')
@@ -259,15 +264,37 @@ def reserve(body: Reservation, request: Request):
             if old['status'] == 'settled' and old['result'] is not None:
                 return {'cached': old['result']}
             raise HTTPException(409, 'Call already admitted; uncertain calls are never automatically repeated')
-        used = conn.execute('SELECT COALESCE(sum(reserved_usd),0) AS used FROM workflow.calls WHERE job_id=%s', (body.job_id,)).fetchone()['used']
-        if float(used) + body.upper_usd > float(os.getenv('REVIEW_BUDGET_USD', '2')):
-            raise HTTPException(429, 'Review admission budget exceeded')
-        conn.execute('SELECT pg_advisory_xact_lock(18730003)')
-        daily = conn.execute("SELECT COALESCE(sum(reserved_usd),0) AS used FROM workflow.calls WHERE created_at>=date_trunc('day',now())").fetchone()['used']
-        if float(daily) + body.upper_usd > float(os.getenv('DAILY_BUDGET_USD', '10')):
-            raise HTTPException(429, 'Daily admission budget exceeded')
+        # One lock serializes every provider's admission across reviews and replicas.
+        # Read all totals after acquiring it, so a concurrent commit is visible.
+        conn.execute('SELECT pg_advisory_xact_lock(%s)', (BUDGET_LOCK,))
+        try:
+            config = BudgetConfig.from_env()
+            lifetime = conn.execute('SELECT COALESCE(sum(reserved_usd),0) AS used FROM workflow.calls').fetchone()['used']
+            used = conn.execute('SELECT COALESCE(sum(reserved_usd),0) AS used FROM workflow.calls WHERE job_id=%s', (body.job_id,)).fetchone()['used']
+            daily = conn.execute("SELECT COALESCE(sum(reserved_usd),0) AS used FROM workflow.calls WHERE created_at>=date_trunc('day',now())").fetchone()['used']
+            check_admission(config, body.upper_usd, lifetime, used, daily)
+        except BudgetDenied as exc:
+            raise HTTPException(429, exc.detail) from None
+        except BudgetUnavailable:
+            raise HTTPException(503, {'code': 'demo_budget_unavailable', 'message': 'Demo allowance is unavailable. New AI calls are blocked.', 'retryable': False}) from None
         conn.execute('INSERT INTO workflow.calls(call_id,job_id,stage_id,fence,reserved_usd) VALUES (%s,%s,%s,%s,%s)', (body.call_id, body.job_id, body.stage_id, body.fence, body.upper_usd))
     return {'admitted': True}
+
+
+@app.get('/v1/budget')
+def demo_budget(request: Request):
+    authorize(request, 'orchestrator')
+    try:
+        config = BudgetConfig.from_env()
+        with database() as conn:
+            totals = conn.execute("""SELECT
+                COALESCE(sum(reserved_usd) FILTER (WHERE status='settled'),0) AS allocated,
+                COALESCE(sum(reserved_usd) FILTER (WHERE status IS DISTINCT FROM 'settled'),0) AS held
+                FROM workflow.calls""").fetchone()
+        return allowance(config, totals['allocated'], totals['held'])
+    except Exception as exc:
+        log.warning('demo allowance unavailable type=%s', type(exc).__name__)
+        return unavailable_allowance()
 
 
 class Settlement(StrictModel):

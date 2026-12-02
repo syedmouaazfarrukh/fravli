@@ -6,7 +6,19 @@ import { useRouter } from 'next/navigation';
 import { ArrowDownToLine, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Clock3, Film, FolderOpen, Frame, Info, LoaderCircle, Menu, Monitor, Moon, PanelLeftClose, Play, Plus, ScanEye, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Sun, Trash2, Upload, X, XCircle } from 'lucide-react';
 
 type View = 'new' | 'review' | 'library' | 'settings';
-type Profile = {id:string;name:string;description:string;available:boolean;mode:string;reason?:string;coverage?:unknown};
+type Profile = {id:string;name:string;description:string;available:boolean;mode:string;minimum_allowance_usd?:string;reason?:string;coverage?:unknown};
+type Budget = {limit_usd:string;allocated_usd:string;held_usd:string;remaining_usd:string;per_review_limit_usd:string;status:'available'|'exhausted'|'expired'|'unavailable';expires_at?:string|null};
+const dollars=(amount:string)=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(Math.floor(Number(amount)*100+1e-8)/100);
+function allowanceBlock(profile:Profile|undefined,budget:Budget|null):string {
+  if(!profile?.minimum_allowance_usd)return '';
+  if(!budget||budget.status==='unavailable')return 'Demo allowance is unavailable. AI reviews are paused. The free fixture is still available.';
+  if(budget.status==='expired'||(budget.expires_at&&Date.parse(budget.expires_at)<=Date.now()))return 'This demo has expired. Contact the demo owner to extend access.';
+  const required=Number(profile.minimum_allowance_usd);
+  if(!Number.isFinite(required)||required<=0)return 'The AI spending limit needs attention. Contact the demo owner.';
+  if(budget.status==='exhausted'||Number(budget.remaining_usd)<required)return 'Not enough demo allowance for this review. Contact the demo owner for more allowance.';
+  if(Number(budget.per_review_limit_usd)<required)return 'This review exceeds the per-review allowance. Contact the demo owner.';
+  return '';
+}
 type Coverage = {category:string;status:string;reason?:string};
 type Issue = {id:string;start_ms:number;end_ms:number;category:string;severity:string;description:string;evidence_ids:string[];reference_ms?:number};
 type Review = {id:string;asset_id:string;filename:string;status:string;stage:string;profile_id:string;mode:string;duration_ms?:number;created_at:string;coverage?:Coverage[];error?:string|{message?:string};usage?:{cost_usd?:number;estimated_cost_usd?:number};media_ready?:boolean;evidence?:{id:string;timestamp_ms:number}[]};
@@ -16,10 +28,12 @@ const humanize = (s:string) => s.replaceAll('_',' ').replace(/\b\w/g, c => c.toU
 const time = (ms:number) => `${Math.floor(ms / 60000).toString().padStart(2,'0')}:${Math.floor((ms % 60000)/1000).toString().padStart(2,'0')}`;
 
 async function request<T>(path:string, options?:RequestInit):Promise<T> {
-  const response = await fetch(`/api${path}`, {credentials:'same-origin',cache:'no-store',...options});
+  let response:Response;
+  try {response=await fetch(`/api${path}`, {credentials:'same-origin',cache:'no-store',...options});}
+  catch {throw new Error('Connection interrupted. Check your connection and refresh this page. An existing review may still be running.');}
   if (!response.ok) {
-    let message = `Request failed (${response.status}). Please try again.`;
-    try { const data=await response.json(); message=typeof data.detail==='string'?data.detail:typeof data.error==='string'?data.error:message; } catch { /* HTTP failure may have no JSON body. */ }
+    let message = response.status===401?'Your browser session has expired. Refresh the page to reconnect.':'The service could not complete this request. Contact the demo owner if the problem continues.';
+    try { const data=await response.json(); message=typeof data.detail==='string'?data.detail:typeof data.detail?.message==='string'?data.detail.message:typeof data.error==='string'?data.error:message; } catch { /* HTTP failure may have no JSON body. */ }
     throw new Error(message);
   }
   if (response.status===204) return undefined as T;
@@ -38,6 +52,7 @@ export default function Studio({view,reviewId}:{view:View;reviewId?:string}) {
   const menuButton=useRef<HTMLButtonElement>(null);
   const [theme,setTheme]=useState<'light'|'dark'>('light');
   const [csrf,setCsrf]=useState('');
+  const [budget,setBudget]=useState<Budget|null>(null);
   const [profiles,setProfiles]=useState<Profile[]>([]);
   const [profile,setProfile]=useState('fixture');
   const [maxDuration,setMaxDuration]=useState<number|null>(null);
@@ -66,6 +81,18 @@ export default function Studio({view,reviewId}:{view:View;reviewId?:string}) {
   const pendingAsset=useRef<string|null>(null);
   const uploadIdentity=useRef<string>('');
   const preferred=profiles.find(p=>p.id===profile);
+  const budgetBlock=allowanceBlock(preferred,budget);
+  const refreshBudget=useCallback(async()=>{
+    try {const value=await request<Budget>('/demo-budget');setBudget(value);return value;}
+    catch {setBudget(null);return null;}
+  },[]);
+  useEffect(()=>{
+    if(!csrf)return;
+    let alive=true;
+    const update=async()=>{try {const value=await request<Budget>('/demo-budget');if(alive)setBudget(value);}catch{if(alive)setBudget(null);}};
+    void update();const timer=setInterval(update,15000);window.addEventListener('focus',update);
+    return()=>{alive=false;clearInterval(timer);window.removeEventListener('focus',update);};
+  },[csrf,review?.status]);
   const isFixture=review?review.mode==='fixture'||review.profile_id==='fixture':profile==='fixture';
 
   useEffect(()=>{
@@ -144,6 +171,9 @@ export default function Studio({view,reviewId}:{view:View;reviewId?:string}) {
     if(!csrf||uploading)return;
     setError('');setUploading(true);setProgress(0);setUploadStage('Uploading your video');uploadCancelled.current=false;
     try {
+      const chosen=profiles.find(p=>p.id===profileId);
+      if(chosen?.minimum_allowance_usd){const latest=await refreshBudget();const blocked=allowanceBlock(chosen,latest);if(blocked)throw new Error(blocked);}
+      if(uploadCancelled.current)return;
       let assetId=pendingAsset.current;
       if(!assetId){
         const body=new FormData();body.append('file',video);
@@ -170,7 +200,7 @@ export default function Studio({view,reviewId}:{view:View;reviewId?:string}) {
       }
       pendingAsset.current=null;router.push(`/reviews/${result.id}`);
     }catch(e){if(!uploadCancelled.current||!(e instanceof Error)||e.message!=='Upload cancelled.')setError(e instanceof Error?e.message:'Review could not be started.');}
-    finally{setUploading(false);uploadRequest.current=null;}
+    finally{setUploading(false);uploadRequest.current=null;void refreshBudget();}
   }
   async function sample(){
     if(uploading)return;
@@ -220,16 +250,23 @@ export default function Studio({view,reviewId}:{view:View;reviewId?:string}) {
       <main id="main" className={`main-content view-${view}`}>
         {error&&<div className="error-banner" role="alert"><XCircle size={18}/><span>{error}</span><button aria-label="Dismiss error" onClick={()=>setError('')}><X size={17}/></button></div>}
 
+        <section className="demo-allowance" aria-label="Shared demo allowance" aria-live="polite">
+          <div><span className="section-label">SHARED DEMO ALLOWANCE</span><strong>{!budget||budget.status==='unavailable'?'Allowance unavailable':budget.status==='expired'?'Demo expired':`${dollars(budget.remaining_usd)} available of ${dollars(budget.limit_usd)}`}</strong><p>{!budget||budget.status==='unavailable'?'AI reviews pause when the allowance cannot be checked. The free fixture still works.':budget.status==='expired'?'Contact the demo owner to extend access. The free fixture still works.':budget.status==='exhausted'?'Demo allowance used up. Contact the demo owner for more. The free fixture still works.':'Shared across demo users. Each AI review sets aside a maximum amount; actual provider charges may be lower.'}</p>{budget&&budget.status!=='unavailable'&&<small>Used allowance {dollars(budget.allocated_usd)} · Held {dollars(budget.held_usd)}{budget.expires_at?` · Expires ${new Date(budget.expires_at).toLocaleString()}`:''}</small>}</div>
+          <button className="button secondary small" disabled={!csrf} onClick={()=>void refreshBudget()} aria-label="Refresh demo allowance">Refresh</button>
+        </section>
+
         {view==='new'&&<>
           <div className="page-intro"><div className="eyebrow"><Frame size={14}/> THE REVIEW ROOM</div><h1>Great stories deserve<br/><span>a closer look.</span></h1><p>Bring your video. Find the moments worth another look.<br className="desktop-break"/> Keep your story in focus.</p></div>
           <div className="upload-layout">
             <section className={`upload-card ${dragging?'is-dragging':''}`} aria-label="Upload video" onDragOver={e=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)} onDrop={e=>{e.preventDefault();setDragging(false);if(!uploading)chooseFile(e.dataTransfer.files[0]);}}>
               <div className="upload-card-heading"><span><Upload size={17}/> Your next review</span><span className="small-label">01 / UPLOAD</span></div>
-              {!file&&!uploading?<div className="drop-content"><div className="upload-art" aria-hidden="true"><div className="art-frame back"><Film size={30}/></div><div className="art-frame front"><Play size={30} fill="currentColor"/></div><span className="art-plus">+</span><span className="art-line"/></div><h2>Drop your video here</h2><p>or choose a file from your device</p><button className="button primary" disabled={loading||!csrf} onClick={()=>fileInput.current?.click()}><Plus size={17}/> Choose a video</button><div className="file-hint">MP4, MOV or WebM <span>·</span> Up to 300 MB / 3 min</div></div>:<div className="drop-content selected-file"><div className="file-glyph"><Film size={34}/></div><h2>{file?.name}</h2><p>{file?`${(file.size/1024/1024).toFixed(1)} MB`:'Preparing video'} <span>·</span> Ready for a closer look</p>{uploading?<div className="upload-progress" aria-live="polite"><div className="progress-label"><span><LoaderCircle className="spin" size={15}/>{uploadStage}</span><span>{progress}% uploaded</span></div><progress value={progress} max="100" aria-label="Upload progress"/><button className="text-button" onClick={()=>{uploadCancelled.current=true;uploadRequest.current?.abort();}}>Cancel upload</button></div>:<><button className="button primary" disabled={!csrf||!preferred?.available} onClick={()=>file&&startReview(file)}>{isFixture?<Play size={17}/>:<ScanEye size={17}/>} {isFixture?'Start fixture review':'Start review'}<ArrowRight size={17}/></button><button className="text-button" onClick={()=>{setFile(null);pendingAsset.current=null;}}>Choose another video</button></>}</div>}
+              {!file&&!uploading?<div className="drop-content"><div className="upload-art" aria-hidden="true"><div className="art-frame back"><Film size={30}/></div><div className="art-frame front"><Play size={30} fill="currentColor"/></div><span className="art-plus">+</span><span className="art-line"/></div><h2>Drop your video here</h2><p>or choose a file from your device</p><button className="button primary" disabled={loading||!csrf} onClick={()=>fileInput.current?.click()}><Plus size={17}/> Choose a video</button><div className="file-hint">MP4, MOV or WebM <span>·</span> Up to 300 MB{maxDuration!==null?` / ${maxDuration} seconds`:''}</div></div>:<div className="drop-content selected-file"><div className="file-glyph"><Film size={34}/></div><h2>{file?.name}</h2><p>{file?`${(file.size/1024/1024).toFixed(1)} MB`:'Preparing video'} <span>·</span> Ready for a closer look</p>{uploading?<div className="upload-progress" aria-live="polite"><div className="progress-label"><span><LoaderCircle className="spin" size={15}/>{uploadStage}</span><span>{progress}% uploaded</span></div><progress value={progress} max="100" aria-label="Upload progress"/><button className="text-button" onClick={()=>{uploadCancelled.current=true;uploadRequest.current?.abort();}}>Cancel upload</button></div>:<><button className="button primary" disabled={!csrf||!preferred?.available||Boolean(budgetBlock)} onClick={()=>file&&startReview(file)}>{isFixture?<Play size={17}/>:<ScanEye size={17}/>} {isFixture?'Start fixture review':'Start review'}<ArrowRight size={17}/></button><button className="text-button" onClick={()=>{setFile(null);pendingAsset.current=null;}}>Choose another video</button></>}</div>}
               <input ref={fileInput} className="sr-only" type="file" accept=".mp4,.mov,.webm" aria-label="Choose video file" onChange={e=>chooseFile(e.target.files?.[0])}/>
               <div className="upload-footer"><ShieldCheck size={16}/><span>Your video belongs to this private browser session.</span></div>
             </section>
             <aside className="setup-card"><div className="section-label"><SlidersHorizontal size={17}/> REVIEW SETUP</div><h2>Choose your lens.</h2><p className="muted">A review profile determines how your video is inspected.</p><label className="field-label" htmlFor="profile">Review profile</label><div className="select-wrapper"><select id="profile" value={profile} disabled={loading||uploading} onChange={e=>{setProfile(e.target.value);uploadIdentity.current=crypto.randomUUID();}}>{loading?<option>Connecting…</option>:profiles.map(p=><option key={p.id} value={p.id} disabled={!p.available}>{p.name}{!p.available?' · Not connected':''}</option>)}</select><ChevronDown size={16}/></div><p className="profile-description">{preferred?.description??'Connecting to the review service.'}</p>
+              {preferred?.minimum_allowance_usd&&<p className="profile-description">This review sets aside up to {dollars(preferred.minimum_allowance_usd)} from the shared demo allowance.</p>}
+              {budgetBlock&&<p className="allowance-warning" role="status">{budgetBlock} The free fixture does not use allowance.</p>}
               <div className={`mode-note ${isFixture?'fixture-note':''}`}><Info size={17}/><div><strong>{isFixture?'Fixture preview, no AI analysis':'AI-assisted review'}</strong><p>{isFixture?'Try the complete workflow with clearly labelled sample notes. Findings are illustrative, even when you upload your own video.':'Selected video evidence is sent to the configured model. Review coverage and processing details before continuing.'}</p></div></div>
               <div className="setup-detail"><span><Clock3 size={15}/> Length</span><strong>{maxDuration===null?'Operator configured':`Up to ${maxDuration} seconds`}</strong></div><div className="setup-detail"><span><Monitor size={15}/> Format</span><strong>Portrait or landscape</strong></div>
             </aside>
@@ -253,7 +290,7 @@ export default function Studio({view,reviewId}:{view:View;reviewId?:string}) {
               {!review&&!error&&<div className="empty-findings"><LoaderCircle className="spin"/><p>Loading review…</p></div>}
               {issues.length>0&&<div className="findings-filter"><label htmlFor="category">Show</label><select id="category" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All categories</option>{[...new Set(issues.map(i=>i.category))].map(cat=><option key={cat} value={cat}>{humanize(cat)}</option>)}</select><label className="sr-only" htmlFor="severity">Severity</label><select id="severity" value={severityFilter} onChange={e=>setSeverityFilter(e.target.value)}><option value="all">Any severity</option><option value="critical">Critical</option><option value="minor">Minor</option></select><span>{visibleIssues.length} of {issues.length}</span></div>}
               <div className="issue-list">{visibleIssues.map((issue,index)=><article key={issue.id} className={`issue-card ${selected===issue.id?'selected':''}`}><button className="issue-select" onClick={()=>seek(issue)} aria-expanded={selected===issue.id}><div className="issue-topline"><span className="timecode">{time(issue.start_ms)}</span><span className={`severity ${issue.severity}`}>{humanize(issue.severity)}</span></div><span className="issue-category">{humanize(issue.category)}<ChevronDown size={15}/></span><p>{issue.description}</p></button>{selected===issue.id&&<div className="issue-expanded">{issue.evidence_ids?.length>0&&<div className="evidence-images">{issue.evidence_ids.slice(0,2).map((id,j)=><a key={id} href={`/api/evidence/${id}`} target="_blank" rel="noreferrer" aria-label={`Open evidence ${j+1} for finding ${index+1}`}><img src={`/api/evidence/${id}`} alt={`Source evidence ${j+1} for ${humanize(issue.category)}`} loading="lazy"/><span>{issue.evidence_ids.length>1?(j===0?'Reference frame':'Review frame'):'Source frame'}<ArrowDownToLine size={12}/></span></a>)}</div>}{issue.evidence_ids?.length>0&&<div className="evidence-seek">{issue.evidence_ids.slice(0,2).map((id,j)=>{const evidence=review?.evidence?.find(e=>e.id===id);return evidence?<button key={id} aria-label={`Seek evidence ${j+1} at ${time(evidence.timestamp_ms)}`} onClick={()=>{if(player.current)player.current.currentTime=evidence.timestamp_ms/1000;setCurrentTime(evidence.timestamp_ms);}}><Play size={11}/>{time(evidence.timestamp_ms)}</button>:null;})}</div>}<button className="jump-button" onClick={()=>seek(issue)}><Play size={14}/> Jump to {time(issue.start_ms)}<ArrowRight size={14}/></button></div>}</article>)}</div>
-              {review&&terminal.has(review.status)&&issues.length===0&&<div className="empty-findings">{review.status==='failed'?<XCircle/>:review.status==='cancelled'?<XCircle/>:<CheckCircle2/>}<h3>{review.status==='failed'?'Review could not finish':review.status==='cancelled'?'Review cancelled':'No verified findings'}</h3><p>{review.status==='completed'||review.status==='partial'?'This does not mean the video is flawless. Check the review coverage below.':'Start a new review when you are ready.'}</p></div>}
+              {review&&terminal.has(review.status)&&issues.length===0&&<div className="empty-findings">{review.status==='failed'?<XCircle/>:review.status==='cancelled'?<XCircle/>:<CheckCircle2/>}<h3>{review.status==='failed'?'Review could not finish':review.status==='cancelled'?'Review cancelled':'No verified findings'}</h3><p>{review.status==='completed'||review.status==='partial'?'This does not mean the video is flawless. Check the review coverage below.':review.status==='failed'?'See the message above for what happened and how to continue.':'A cancelled AI call may still use reserved allowance. Check the allowance before starting another review.'}</p></div>}
               {review?.coverage&&<details className="coverage-details" open={review.status==='partial'}><summary><Info size={16}/>Review coverage<ChevronDown size={15}/></summary><div>{review.coverage.map((c,index)=><div className="coverage-row" key={`${c.category}-${index}`}><div><strong>{humanize(c.category)}</strong><span>{humanize(c.status)}</span></div>{c.reason&&<p>{c.reason}</p>}</div>)}</div></details>}
             </aside>
           </div><div className="review-bottom-note"><Info size={15}/><span>Fravli helps you inspect. Your editorial judgment makes the final call.</span>{activeIssue&&<span className="selected-caption">Selected: {time(activeIssue.start_ms)}</span>}</div>

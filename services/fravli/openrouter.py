@@ -1,0 +1,222 @@
+"""Fixed, operator-funded frame adapter. No fallback, retries, tools or user endpoints.
+
+Pins checked against the public endpoint catalog on 2026-12-02:
+https://openrouter.ai/api/v1/models/google/gemini-2.5-flash-lite/endpoints
+Routing/price caps: https://openrouter.ai/docs/guides/routing/provider-selection
+Schema: https://openrouter.ai/docs/guides/features/structured-outputs
+"""
+import copy
+import logging
+import re
+import os
+from decimal import Decimal, InvalidOperation
+
+import httpx
+from fastapi import HTTPException
+
+log = logging.getLogger('fravli.openrouter')
+
+BASE_URL = 'https://openrouter.ai/api/v1'
+MODEL = 'google/gemini-2.5-flash-lite'
+PROVIDER = 'google-ai-studio'
+CONTEXT = 1048576
+MAX_OUTPUT = 2048
+MAX_IMAGES = 24
+PRICES = {
+    'prompt': '0.0000001', 'completion': '0.0000004', 'image': '0.0000001',
+    'audio': '0.0000003', 'input_audio_cache': '0.00000003', 'web_search': '0.014',
+    'internal_reasoning': '0.0000004', 'input_cache_read': '0.00000001',
+    'input_cache_write': '0.0000000833333333333333', 'discount': '0',
+}
+REQUIRED_PARAMETERS = {'reasoning', 'structured_outputs', 'response_format', 'max_tokens', 'temperature'}
+
+
+def failure(code, message, *, held=False, status=503, retryable=False):
+    return HTTPException(status, {'code': code, 'message': message,
+                                 'retryable': retryable, 'reservation_held': held})
+
+
+def provider_error(status, held):
+    if status == 402:
+        return failure('provider_credits_exhausted', 'OpenRouter credits are exhausted. The operator must add credits.', held=held, status=402)
+    if status in {401, 403}:
+        return failure('provider_configuration', 'OpenRouter credentials or access are not valid.', held=held)
+    if status == 429:
+        return failure('provider_rate_limited', 'OpenRouter rate limit reached. No automatic retry was made.', held=held, status=429, retryable=not held)
+    if status in {404, 503}:
+        return failure('provider_unavailable', 'The pinned model/provider is unavailable under the required routing policy.', held=held, retryable=not held)
+    return failure('provider_request_failed', 'OpenRouter rejected the request. No automatic retry was made.', held=held, status=502)
+
+
+def decimal_value(value):
+    if isinstance(value, bool):
+        raise ValueError('Invalid decimal')
+    number = Decimal(str(value))
+    if not number.is_finite() or number < 0:
+        raise ValueError('Invalid decimal')
+    return number
+
+
+def validate_catalog(payload):
+    """Reject pricing/capability drift before any spend reservation or inference."""
+    data = payload['data']
+    if data['id'] != MODEL or not {'text', 'image'} <= set(data['architecture']['input_modalities']):
+        raise ValueError('Model/input drift')
+    if data['architecture']['output_modalities'] != ['text']:
+        raise ValueError('Output drift')
+    endpoints = data['endpoints']
+    selected = [e for e in endpoints if e['tag'] == PROVIDER]
+    if len(selected) != 1:
+        raise ValueError('Missing or ambiguous pinned endpoint')
+    endpoint = selected[0]
+    if (endpoint['model_id'] != MODEL or endpoint['provider_name'] != 'Google AI Studio'
+            or endpoint['context_length'] != CONTEXT or endpoint['max_completion_tokens'] != 65535
+            or endpoint.get('max_prompt_tokens') is not None or endpoint.get('service_tier') is not None
+            or endpoint.get('supports_implicit_caching') is not False
+            or not REQUIRED_PARAMETERS <= set(endpoint['supported_parameters'])):
+        raise ValueError('Endpoint capability drift')
+    pricing = endpoint['pricing']
+    if set(pricing) - set(PRICES) - {'request'}:
+        raise ValueError('Unknown price component')
+    if any(decimal_value(pricing[k]) != Decimal(v) for k, v in PRICES.items()):
+        raise ValueError('Price drift')
+    request_price = decimal_value(pricing.get('request', '0'))
+    if request_price != 0:
+        raise ValueError('Request price drift')
+    # Full advertised context bounds ALL input tokens, including vision tokens.
+    # Add the listed image charge for every image as well (conservative even if
+    # the catalog's image rate represents modality tokens). Output includes any
+    # reasoning tokens; reasoning is explicitly disabled. No audio/search/tools/
+    # explicit cache writes; implicit caching is checked off above.
+    upper = (CONTEXT * max(Decimal(PRICES['prompt']), Decimal(PRICES['image']))
+             + MAX_IMAGES * Decimal(PRICES['image'])
+             + MAX_OUTPUT * max(Decimal(PRICES['completion']), Decimal(PRICES['internal_reasoning']))
+             + request_price)
+    # Base slugs also match variants. Exclude every other catalogued variant;
+    # max_price additionally rejects the more expensive priority tier.
+    excluded = sorted(e['tag'] for e in endpoints if e['tag'].startswith(PROVIDER + '/'))
+    return upper, excluded
+
+
+def preflight():
+    if not os.getenv('OPENROUTER_API_KEY') or os.getenv('OPENROUTER_MODEL', MODEL) != MODEL:
+        raise failure('provider_configuration', 'Configure the OpenRouter key and the pinned model.')
+    try:
+        with httpx.Client(timeout=20, trust_env=False, follow_redirects=False) as client:
+            response = client.get(BASE_URL + '/models/' + MODEL + '/endpoints')
+        if response.status_code != 200:
+            raise provider_error(response.status_code, False)
+        upper, excluded = validate_catalog(response.json())
+        reservation = decimal_value(os.getenv('OPENROUTER_CALL_RESERVATION_USD', '0.12'))
+        if not upper <= reservation <= Decimal('0.12'):
+            raise failure('provider_budget_configuration', 'The call reservation must cover the validated model bound and stay within the $0.12 cap.')
+        return {'upper_usd': str(reservation), 'price_bound_usd': str(upper), 'excluded_providers': excluded}
+    except httpx.TimeoutException:
+        raise failure('provider_timeout', 'OpenRouter metadata check timed out; inference was not started.', retryable=True) from None
+    except httpx.HTTPError:
+        raise failure('provider_unavailable', 'OpenRouter metadata could not be checked; inference was not started.', retryable=True) from None
+    except (ValueError, KeyError, TypeError, AttributeError, InvalidOperation):
+        raise failure('provider_catalog_drift', 'OpenRouter model pricing or capabilities need operator review; inference was not started.') from None
+
+
+def strict_schema(schema):
+    schema = copy.deepcopy(schema)
+    def visit(node):
+        if isinstance(node, dict):
+            # Gemini's constrained decoder can reject bounded nested arrays as
+            # an excessive state graph. Keep wire shape/types/enums strict; the
+            # full Pydantic schema still enforces these bounds after generation.
+            for key in ('default', 'minLength', 'maxLength', 'minItems', 'maxItems',
+                        'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'):
+                node.pop(key, None)
+            if node.get('type') == 'object':
+                node['additionalProperties'] = False
+                node['required'] = list(node.get('properties', {}))
+            for value in node.values():
+                visit(value)
+        elif isinstance(node, list):
+            for value in node:
+                visit(value)
+    visit(schema)
+    return schema
+
+
+def review(prompt, images, observations, admission):
+    """Caller has reserved the logical call. Every failure keeps that reservation."""
+    if not 1 <= len(images) <= MAX_IMAGES:
+        raise failure('provider_invalid_input', 'Frame count is outside the adapter limit.', held=True, status=422)
+    content = [{'type': 'text', 'text': prompt}]
+    for evidence, encoded in images:
+        content.extend([{'type': 'text', 'text': f'Evidence {evidence["id"]} at {evidence["timestamp_ms"]}ms'},
+                        {'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + encoded}}])
+    body = {
+        'model': MODEL, 'stream': False, 'max_tokens': MAX_OUTPUT, 'temperature': 0.1,
+        'reasoning': {'enabled': False},
+        'messages': [{'role': 'user', 'content': content}],
+        'response_format': {'type': 'json_schema', 'json_schema': {
+            'name': 'fravli_observations', 'strict': True, 'schema': strict_schema(observations.model_json_schema())}},
+        'provider': {'order': [PROVIDER], 'only': [PROVIDER], 'ignore': admission['excluded_providers'],
+                     'data_collection': 'deny', 'require_parameters': True, 'allow_fallbacks': False,
+                     'max_price': {'prompt': 0.1, 'completion': 0.4, 'image': 0.0000001, 'request': 0}},
+    }
+    validation_stage = 'transport'
+    try:
+        with httpx.Client(timeout=120, trust_env=False, follow_redirects=False) as client:
+            response = client.post(BASE_URL + '/chat/completions',
+                                   headers={'Authorization': 'Bearer ' + os.getenv('OPENROUTER_API_KEY', '')}, json=body)
+        if response.status_code != 200:
+            raise provider_error(response.status_code, True)
+        validation_stage = 'response_shape'
+        payload = response.json()
+        # Operator diagnostics contain identifiers/status only, never prompts,
+        # media, completions, credentials or provider exception bodies.
+        generation_id = payload.get('id')
+        if not isinstance(generation_id, str) or not re.fullmatch(r'gen-[A-Za-z0-9-]{1,160}', generation_id):
+            generation_id = None
+        reported_provider = payload.get('provider')
+        provider_label = reported_provider if reported_provider in {'Google', 'Google AI Studio'} else 'unrecognized'
+        log.info('openrouter response status=%s generation_id=%s provider=%s', response.status_code, generation_id, provider_label)
+        if payload.get('error'):
+            code = payload['error'].get('code')
+            raise provider_error(code, True)
+        validation_stage = 'response_route'
+        # OpenRouter's documented display name is Google; catalog name differs.
+        # The request still pins only the checked google-ai-studio route.
+        if payload['model'] != MODEL or reported_provider not in {None, 'Google', 'Google AI Studio'}:
+            raise ValueError('Unexpected response route')
+        validation_stage = 'output_completion'
+        choices = payload['choices']
+        if len(choices) != 1 or choices[0]['finish_reason'] != 'stop':
+            raise ValueError('Incomplete model output')
+        validation_stage = 'output_schema'
+        parsed = observations.model_validate_json(choices[0]['message']['content'])
+        validation_stage = 'usage'
+        raw_usage = payload.get('usage') or {}
+        tokens = {}
+        for field in ('prompt_tokens', 'completion_tokens', 'total_tokens'):
+            value = raw_usage.get(field)
+            if value is not None:
+                if type(value) is not int or value < 0:
+                    raise ValueError('Invalid token usage')
+                tokens[field] = value
+        if tokens.get('prompt_tokens', 0) > CONTEXT or tokens.get('completion_tokens', 0) > MAX_OUTPUT:
+            raise ValueError('Provider exceeded pinned limits')
+        cost = raw_usage.get('cost')
+        actual = decimal_value(cost) if cost is not None else None
+        if actual is not None and actual > Decimal(admission['upper_usd']):
+            raise ValueError('Provider exceeded reserved cost')
+        return parsed.model_dump()['issues'], {
+            'provider': 'openrouter', 'model': MODEL, 'upstream_provider': reported_provider,
+            'requested_route': PROVIDER, 'generation_id': generation_id,
+            'tokens': tokens, 'actual_cost_usd': str(actual) if actual is not None else None,
+            'estimated_cost_usd': None, 'price_bound_usd': admission['price_bound_usd'],
+            'reserved_cost_usd': admission['upper_usd'],
+            'cost_note': 'Provider-reported usage.cost; reservation retained independently. Missing cost is unknown.',
+        }
+    except httpx.TimeoutException:
+        raise failure('provider_timeout', 'OpenRouter timed out; its reservation remains held.', held=True, status=504) from None
+    except httpx.HTTPError:
+        raise failure('provider_transport_error', 'OpenRouter transport failed; its reservation remains held.', held=True, status=502) from None
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError, InvalidOperation):
+        log.warning('openrouter validation failed stage=%s', validation_stage)
+        raise failure('provider_invalid_response', 'OpenRouter returned invalid or incomplete output; its reservation remains held.', held=True, status=502) from None

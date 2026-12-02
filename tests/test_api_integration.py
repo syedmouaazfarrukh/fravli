@@ -29,6 +29,21 @@ class ApiIntegrationTests(unittest.TestCase):
         self.assets.append(result["id"])
         return result["id"]
 
+    def test_demo_allowance_requires_session_and_exposes_no_provider_balance(self):
+        import httpx
+        from decimal import Decimal
+        with httpx.Client(base_url=BASE_URL,trust_env=False) as anonymous:
+            self.assertEqual(anonymous.get('/api/demo-budget').status_code,401)
+        response=self.owner.http.get('/api/demo-budget')
+        self.assertEqual(response.status_code,200)
+        result=response.json()
+        self.assertIn(result['status'],{'available','exhausted','expired'})
+        for field in ('limit_usd','remaining_usd','held_usd','allocated_usd'):
+            self.assertIsInstance(result[field],str)
+            self.assertGreaterEqual(Decimal(result[field]),0)
+        self.assertNotIn('key_limit',result)
+        self.assertNotIn('provider_balance',result)
+
     def test_fixture_pipeline_publishes_real_evidence_without_claiming_ai(self):
         asset = self.upload()
         review = self.owner.start(asset, "fixture")

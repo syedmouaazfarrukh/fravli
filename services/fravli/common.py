@@ -108,7 +108,13 @@ def profiles():
     return [
         {'id': 'fixture', 'name': 'Demo fixture', 'description': 'Test the workflow with explicitly simulated findings. No AI or cost.',
          'available': True, 'mode': 'fixture', 'coverage': coverage('fixture')},
+        {'id': 'openrouter-frames', 'name': 'OpenRouter · sampled frames',
+         'description': 'Cloud visual baseline using Gemini Flash Lite through OpenRouter. Selected frames leave this device.',
+         'available': live and os.getenv('ENABLE_OPENROUTER', 'false').lower() == 'true' and bool(os.getenv('OPENROUTER_MODEL')),
+         'minimum_allowance_usd': os.getenv('OPENROUTER_CALL_RESERVATION_USD', '0.12'),
+         'mode': 'live', 'coverage': coverage('live'), 'reason': None if live else 'Live inference is disabled by the operator.'},
         {'id': 'gemini-frames', 'name': 'Gemini · sampled frames', 'description': 'Cloud visual baseline; sends sampled frames to the configured Gemini model.',
+         'minimum_allowance_usd': os.getenv('MODEL_CALL_RESERVATION_USD', '2'),
          'available': live and os.getenv('ENABLE_GEMINI', 'false').lower() == 'true' and bool(os.getenv('GEMINI_MODEL')),
          'mode': 'live', 'coverage': coverage('live'), 'reason': None if live else 'Live inference is disabled by the operator.'},
         {'id': 'ollama-vision', 'name': 'Ollama · local vision', 'description': 'Private configured image-capable Ollama model; sampled-frame coverage only.',

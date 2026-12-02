@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 import httpx
+from .errors import public_failure
 
 from .common import (AI_GATEWAY_URL, MAX_DURATION, MEDIA_STORE_URL, ORCHESTRATOR_URL,
                      log, media_headers, rpc, uid, validate_issues)
@@ -181,7 +182,7 @@ def run(kind):
                 log.info('stage stopped after cancellation or lost lease id=%s',stage['id'])
             except Exception as exc:
                 # Public diagnostics deliberately exclude provider responses, credentials and filesystem paths.
-                error = str(exc) if isinstance(exc, ValueError) else 'Processing service unavailable or request rejected; retry the review'
+                error = public_failure(exc, kind)
                 log.warning('stage failed id=%s type=%s',stage['id'],type(exc).__name__)
                 try:
                     rpc('POST',ORCHESTRATOR_URL,f'/v1/stages/{stage["id"]}/fail','orchestrator',json={**fence,'error':error[:250]})

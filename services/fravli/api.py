@@ -17,6 +17,9 @@ from pydantic import Field
 from .common import (MAX_BYTES, MAX_DURATION, API_URL, ORCHESTRATOR_URL, MEDIA_STORE_URL, TERMINAL, StrictModel,
                      authorize, capability, coverage, database, digest, log, media_headers, profiles, rpc, uid)
 
+from .budget import money, BudgetUnavailable, unavailable_allowance
+from .errors import detail
+
 ORIGIN = os.getenv('APP_ORIGIN', 'http://localhost:18730').rstrip('/')
 
 
@@ -225,6 +228,42 @@ def get_profiles():
     return {'profiles': profiles(), 'limits': {'max_duration_seconds': MAX_DURATION}}
 
 
+def read_demo_budget():
+    try:
+        value = rpc('GET', ORCHESTRATOR_URL, '/v1/budget', 'orchestrator', timeout=5)
+        if value.get('status') not in {'available', 'exhausted', 'expired', 'unavailable'}:
+            raise ValueError('Invalid allowance response')
+        for field in ('limit_usd', 'allocated_usd', 'held_usd', 'remaining_usd', 'per_review_limit_usd'):
+            money(value[field])
+        return value
+    except (httpx.HTTPError, OSError, ValueError, KeyError, TypeError, AttributeError):
+        return unavailable_allowance()
+
+
+@app.get('/api/demo-budget')
+def demo_budget(session=Depends(owner)):
+    return read_demo_budget()
+
+
+def check_review_allowance(profile, budget):
+    if profile['id'] not in {'openrouter-frames', 'gemini-frames'}:
+        return
+    code = {'expired': 'demo_expired', 'exhausted': 'demo_budget_exhausted',
+            'unavailable': 'budget_unavailable'}.get(budget.get('status'))
+    try:
+        required = money(profile['minimum_allowance_usd'])
+        if required <= 0:
+            code = 'budget_unavailable'
+        elif not code and money(budget['remaining_usd']) < required:
+            code = 'demo_budget_exhausted'
+        elif not code and money(budget['per_review_limit_usd']) < required:
+            code = 'review_budget_exceeded'
+    except (BudgetUnavailable, KeyError, TypeError):
+        code = 'budget_unavailable'
+    if code:
+        raise HTTPException(503 if code == 'budget_unavailable' else 402, detail(code))
+
+
 @app.post('/api/assets', status_code=201)
 async def upload(request: Request, file: UploadFile = File(...), session=Depends(owner)):
     aid = uid()
@@ -282,6 +321,16 @@ def review(body: StartReview, request: Request, session=Depends(owner)):
     profile = next((p for p in profiles() if p['id'] == body.profile_id), None)
     if not profile or not profile['available']:
         raise HTTPException(422, 'Review profile is unavailable')
+    # Replay existing requests before checking the current allowance. This read is
+    # repeated under the owner lock below; no network call holds a product lock.
+    with database() as conn:
+        old = conn.execute('SELECT * FROM product.reviews WHERE owner_id=%s AND idempotency_key=%s', (session['id'],idem)).fetchone()
+        if old:
+            if str(old['asset_id']) != body.asset_id or old['profile_id'] != body.profile_id:
+                raise HTTPException(409, 'Idempotency key already identifies a different review request')
+            return {'id': str(old['id'])}
+    if profile['id'] in {'openrouter-frames', 'gemini-frames'}:
+        check_review_allowance(profile, read_demo_budget())
     with database() as conn:
         # Serialize admission/idempotency for this owner without locking network operations.
         conn.execute('SELECT id FROM product.sessions WHERE id=%s FOR UPDATE', (session['id'],))
