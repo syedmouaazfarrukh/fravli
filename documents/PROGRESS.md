@@ -194,3 +194,8 @@ Validation:403 tests plus 126 subtests,9 real API checks, independent route audi
 ## December 3 — increase allowance for user reviews
 
 Mo requested an increase after the dashboard reached $0 available ($6.68 allocated + $2.04 held). Applied a modest $10 lifetime and daily cap, selected by the operator in response to that request; the $.44 per-review bound is unchanged. Existing reservations remain intact, giving $1.28 of new review allowance. This changes Fravli’s local allowance only, not the OpenRouter wallet or shared key limits. No paid review was started, no held amount was released and no milestone was approved. Only the Fravli orchestrator needed recreation.
+
+
+## December 3 — additional review headroom
+
+Mo requested a further increase. Raised the local lifetime and daily allowance from $10 to $15, selecting a bounded $5 increment. The $.44 per-review limit, existing allocated usage and held reservations remain unchanged. No provider-wallet top-up, shared-key change, paid generation or milestone approval. Only the Fravli orchestrator was recreated.

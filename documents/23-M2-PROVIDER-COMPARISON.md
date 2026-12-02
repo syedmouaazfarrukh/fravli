@@ -1,6 +1,6 @@
 # M2 follow-up: provider comparison and remaining scope gap
 
-> December 3 allowance update: Mo requested more review headroom. The current lifetime/daily cap is $10, with $6.68 allocated + $2.04 held and $1.28 remaining at verification. The figures below preserve the December 2 experiment.
+> December 3 allowance update: Mo requested more review headroom. The lifetime/daily cap was raised first to $10, then to $15 after a further request. Check the dashboard for the live remaining allowance; historical reservations are preserved. The figures below preserve the December 2 experiment.
 
 December 2, 2026. **M2 remains open.** This follow-up does not replace the [frozen five-cut comparison](22-M2-LIVE-RESULTS.md), change its judgments, or establish human-confirmed accuracy. No GCP deployment or milestone approval occurred.
 
