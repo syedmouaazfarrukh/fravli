@@ -191,6 +191,19 @@ def validate_media_manifest(result, asset_id):
     expected_prefix = str(asset_id) + '/'
     if any(not e.get('key','').startswith(expected_prefix) for e in evidence) or not result.get('proxy_key','').startswith(expected_prefix):
         raise HTTPException(422, 'Cross-asset evidence denied')
+    try:
+        from .audio import AudioAnalysis
+        from .transcript import validate_transcript
+        if 'audio_analysis' in result:
+            checked = AudioAnalysis.model_validate(result['audio_analysis'])
+            if checked.duration_ms != result['duration_ms']:
+                raise ValueError('Audio duration mismatch')
+        if 'transcript' in result:
+            validate_transcript(result['transcript'], result['duration_ms'])
+        if result.get('audio_key') and (not isinstance(result['audio_key'], str) or not result['audio_key'].startswith(expected_prefix)):
+            raise ValueError('Cross-asset audio denied')
+    except (ValueError, TypeError):
+        raise HTTPException(422, 'Invalid audio or transcript evidence') from None
 
 
 @app.post('/v1/stages/{stage_id}/complete')

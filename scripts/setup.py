@@ -7,7 +7,7 @@ import secrets
 root = Path(__file__).resolve().parents[1]
 target = root / '.env'
 keys = {'POSTGRES_PASSWORD','PRODUCT_DB_PASSWORD','WORKFLOW_DB_PASSWORD',
-        'INTERNAL_API_TOKEN','INTERNAL_ORCHESTRATOR_TOKEN','INTERNAL_AI_TOKEN','MEDIA_SIGNING_KEY'}
+        'INTERNAL_API_TOKEN','INTERNAL_ORCHESTRATOR_TOKEN','INTERNAL_AI_TOKEN','INTERNAL_SPEECH_TOKEN','MEDIA_SIGNING_KEY'}
 if target.exists():
     print('.env already exists; preserved without reading or printing its secrets.')
 else:

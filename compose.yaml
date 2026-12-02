@@ -30,6 +30,9 @@ x-profile-env: &profile-env
   ENABLE_LIVE_AI: ${ENABLE_LIVE_AI:-false}
   ENABLE_GEMINI: ${ENABLE_GEMINI:-false}
   ENABLE_OLLAMA: ${ENABLE_OLLAMA:-false}
+  ENABLE_ANTHROPIC: ${ENABLE_ANTHROPIC:-false}
+  ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-4-5-20251001}
+  ANTHROPIC_CALL_RESERVATION_USD: ${ANTHROPIC_CALL_RESERVATION_USD:-0.12}
   ENABLE_OPENROUTER: ${ENABLE_OPENROUTER:-false}
   OPENROUTER_MODEL: ${OPENROUTER_MODEL:-google/gemini-2.5-flash-lite}
   OPENROUTER_CALL_RESERVATION_USD: ${OPENROUTER_CALL_RESERVATION_USD:-0.12}
@@ -136,6 +139,32 @@ services:
     tmpfs: ["/tmp:size=402653184,mode=1777"]
     mem_limit: 512m
 
+  speech:
+    <<: *python
+    build: {context: ., dockerfile: services/Dockerfile.speech}
+    profiles: [speech]
+    environment:
+      INTERNAL_SPEECH_TOKEN: ${INTERNAL_SPEECH_TOKEN:-}
+    volumes: [speech-models:/models:ro]
+    networks: [media, speech]
+    mem_limit: 768m
+    cpus: 1.0
+
+  speech-prepare:
+    <<: *python
+    build: {context: ., dockerfile: services/Dockerfile.speech}
+    profiles: [tools]
+    restart: 'no'
+    command: [python, -m, fravli.speech, prepare]
+    environment:
+      HF_HOME: /tmp/huggingface
+      HF_HUB_DISABLE_XET: "1"
+    healthcheck: {disable: true}
+    volumes: [speech-models:/models]
+    networks: [egress]
+    mem_limit: 384m
+    cpus: 1.0
+
   media-worker:
     <<: *python
     build: {context: ., dockerfile: services/Dockerfile, target: media-worker}
@@ -143,10 +172,12 @@ services:
       INTERNAL_ORCHESTRATOR_TOKEN: ${INTERNAL_ORCHESTRATOR_TOKEN:?Run setup.py}
       MAX_DURATION_SECONDS: ${MAX_DURATION_SECONDS:-240}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-300}
+      ENABLE_TRANSCRIPTION: ${ENABLE_TRANSCRIPTION:-false}
+      INTERNAL_SPEECH_TOKEN: ${INTERNAL_SPEECH_TOKEN:-}
     depends_on:
       orchestrator: {condition: service_healthy}
       media-store: {condition: service_healthy}
-    networks: [control, media]
+    networks: [control, media, speech]
     mem_limit: 2048m
     cpus: 2.0
     tmpfs: ["/tmp:size=1073741824,mode=1777"]
@@ -181,6 +212,8 @@ services:
       <<: *profile-env
       INTERNAL_AI_TOKEN: ${INTERNAL_AI_TOKEN:?Run setup.py}
       INTERNAL_ORCHESTRATOR_TOKEN: ${INTERNAL_ORCHESTRATOR_TOKEN:?Run setup.py}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_PRICE_REVISION: ${ANTHROPIC_PRICE_REVISION:-haiku45-2026-12-02}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
@@ -252,9 +285,11 @@ networks:
   control: {internal: true}
   data: {internal: true}
   media: {internal: true}
+  speech: {internal: true}
   inference: {internal: true}
   egress: {}
 
 volumes:
   database:
   media:
+  speech-models:

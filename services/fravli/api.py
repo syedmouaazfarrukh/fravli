@@ -15,7 +15,7 @@ from psycopg.types.json import Jsonb
 from pydantic import Field
 
 from .common import (MAX_BYTES, MAX_DURATION, API_URL, ORCHESTRATOR_URL, MEDIA_STORE_URL, TERMINAL, StrictModel,
-                     authorize, capability, coverage, database, digest, log, media_headers, profiles, rpc, uid)
+                     authorize, capability, coverage, review_coverage, context_evidence, database, digest, log, media_headers, profiles, rpc, uid)
 
 from .budget import money, BudgetUnavailable, unavailable_allowance
 from .errors import detail
@@ -83,11 +83,12 @@ def public_review(row):
     prepared = row['prepared']
     return {'id': str(row['id']), 'asset_id': str(row['asset_id']), 'filename': row['filename'],
             'profile_id': row['profile_id'], 'status': row['status'], 'stage': row['stage'],
-            'duration_ms': prepared.get('duration_ms'), 'mode': row['mode'], 'coverage': row['coverage'],
+            'duration_ms': prepared.get('duration_ms'), 'mode': row['mode'], 'coverage': review_coverage(row['mode'], prepared, row['usage'], row['status']),
             'created_at': row['created_at'].isoformat(), 'updated_at': row['updated_at'].isoformat(),
             'error': row['error'], 'usage': row['usage'], 'issues': row['issues'],
             'media_ready': bool(prepared.get('proxy_key')), 'metadata': {k: prepared[k] for k in ['width','height','rotation','source_start_ms','audio_offset_ms'] if k in prepared},
-            'evidence': [{k: e[k] for k in ['id','timestamp_ms','width','height','sha256'] if k in e} for e in prepared.get('evidence', [])]}
+            'transcript': prepared.get('transcript'), 'audio_analysis': prepared.get('audio_analysis'),
+            'evidence': [{k: e[k] for k in ['id','timestamp_ms','width','height','sha256'] if k in e} for e in prepared.get('evidence', [])] + context_evidence(prepared)}
 
 
 def maintenance():

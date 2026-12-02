@@ -94,3 +94,10 @@ Targeted fixture UI regressions (controlled paired evidence, delete failure and 
 | Manual review | Local automated checks passed; Mo has not accepted M1 | Human UI and native-player validation |
 | Foxelli media and labels | Received privately; model results/adjudication pending | Accuracy and timing evaluation |
 | Explicit model access/budget | Fixture mode never invokes a model | Live inference, usage and latency |
+
+
+## Audio, transcript and Anthropic slice
+
+`tests/test_audio.py` uses actual synthetic WAVs; `services/tests/test_media_pipeline.py` checks real FFmpeg source offsets, delayed audio, missing audio and optional transcription failures. `tests/test_speech.py` mocks inference/network but validates real WAV parsing, total fetch deadline, resource bounds, auth and schema rejection. `tests/test_multimodal_review.py` checks per-category grounding, transcript-local story timestamps, truthful coverage, signal merging and Anthropic lease/count/reserve/generate ordering. `tests/test_anthropic.py` mocks all provider calls and hidden credential setup.
+
+`python tests/browser_multimodal.py` intercepts every API request, uses owned media, and checks text evidence (no image URLs), transcript/issue seeking, truthful coverage, Anthropic default without an implicit call, and 320px layout. These tests are model-free. Optional actual speech and owned OpenRouter smoke evidence belongs in [the M2 slice runbook](../documents/17-AUDIO-STORY-ANTHROPIC.md); neither constitutes a Foxelli quality benchmark.

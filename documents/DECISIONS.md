@@ -63,3 +63,8 @@ Append the decision's outcome and evidence when accepted. Update linked docs usi
 ## 2026-12-02 — bounded OpenRouter demo
 
 Mo requested reuse of the existing OpenRouter connection, an additional spending limit, clear provider failures and visible demo allowance. Implement a conservative $2 shared lifetime cap below the previously authorized $3 total evaluation ceiling, $.20 per review and $.12 per pinned OpenRouter call. Preserve the shared key’s global settings. Retain all reservations, including uncertain calls, across restarts. Local Ollama remains disabled due to measured memory pressure and repeated smoke failures. This does not close M1 or authorize an accuracy claim. [Implementation and manual acceptance](16-DEMO-ALLOWANCE.md).
+
+
+## December 2 — next build authorized and Foxelli provider confirmed
+
+Mo reported the real review works and requested continued implementation. User-pasted correspondence confirms Saturday December 5 submission, Anthropic as Foxelli's provider, an offered key and 5–10 videos of 1–2 minutes. Build the audio/dialogue slice and Anthropic connection without enabling an absent credential or lifting the shared $2 cap. Optional tiny CPU speech is isolated and bounded; the failed local vision models remain unloaded. Audio/story stay partial and lip sync unsupported until actual evidence supports stronger coverage. [Build contract and manual handoff](17-AUDIO-STORY-ANTHROPIC.md). This authorizes work, not milestone closure.

@@ -231,3 +231,8 @@ Production Compose is standalone to avoid accidentally retaining local exposed p
 | Real media | No examples available | Annotated Foxelli clips | Sampling, identity and lip-sync coverage |
 | Runtime profiles | No models connected | Endpoint/model access | Adapter modality and schema tests |
 | Retention/access | Proposed only | Operator decisions | Isolation, expiry and deletion checks |
+
+
+## December 2: optional speech boundary and dialogue evidence
+
+The M2 slice adds an optional eleventh runtime, `speech`, plus a one-shot `speech-prepare` tool. Media-worker extracts source-aligned PCM, performs bounded signal checks and calls the internal speech endpoint with an asset-scoped capability. Speech has a read-only model volume, no database/provider credentials or runtime internet, one CPU and 768 MiB. Its bounded inference child exits after each job. Failure preserves the visual path. Transcript and signal evidence are stored in the prepared manifest, validated at the orchestrator and returned only through owner-protected review access. Cloud adapters see sampled frames and automatic dialogue; strategist annotations remain excluded. Anthropic counts evidence before reservation but only after a lease check; paid generation follows the shared reservation. See [exact contracts and limitations](17-AUDIO-STORY-ANTHROPIC.md). The existing illustrated diagram/PDF depicts the ten-service foundation and has not yet been redrawn for this optional extension.

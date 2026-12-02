@@ -62,3 +62,10 @@ The first release is a local demonstration. Per-session limits, one upload slot 
 | Foxelli episodes and strategist notes | Not provided | Real recall, false positives and timing accuracy |
 
 Current OpenRouter reservation, safe-error and allowance contracts: [demo allowance](../documents/16-DEMO-ALLOWANCE.md).
+
+
+## M2 audio/dialogue extension
+
+`worker.prepare` adds strict `audio_analysis`, `transcript` and an asset-scoped PCM object to the existing prepared manifest. `speech` is an optional isolated HTTP runtime; `speech-prepare` is a one-shot download tool. See [setup, bounds and limits](../documents/17-AUDIO-STORY-ANTHROPIC.md). The orchestrator validates transcript/audio timelines; the API exposes safe text evidence only to the owner. `Issue` now also supports `audio` (signal evidence only) and `story` (transcript plus optional images, with onset inside a referenced dialogue interval). The AI cannot create audio findings; deterministic signal observations are merged by review-worker. Only cloud profiles receive automatic dialogue; Ollama stays image-only.
+
+Direct Anthropic uses the common ledger, a current-lease check before its free evidence-count POST, then a $.12 reservation before Messages. Provider secrets remain confined to ai-gateway. No database migration or reset is needed; old prepared manifests remain valid and retain unsupported audio/story coverage.

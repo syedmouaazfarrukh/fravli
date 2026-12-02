@@ -1,0 +1,8 @@
+# Shared HTTP/auth utilities, plus inference dependencies isolated from other images.
+-r requirements.in
+faster-whisper==1.2.1
+ctranslate2==4.9.1
+# PyAV 19 removes metadata_errors used by faster-whisper 1.2.1 decode_audio.
+# https://github.com/PyAV-Org/PyAV/blob/v19.0.2/CHANGELOG.rst
+av==18.1.1
+onnxruntime==1.32.0

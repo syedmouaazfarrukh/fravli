@@ -6,7 +6,9 @@ Current implementation, December 2, 2026. This is a local runtime change; no GCP
 
 The ten application containers run locally. FFmpeg prepares video evidence on the machine; OpenRouter runs model inference remotely. Local Ollama is disabled on this workstation after a vision model attempted to allocate 10.6 GiB alongside Docker on a 16 GB Mac. Docker's 8 GB allocation is a ceiling, not measured container usage. Run builds and corpus decoding sequentially; do not load a local model alongside them. No other project's services need to stop.
 
-The `openrouter-frames` profile pins `google/gemini-2.5-flash-lite` through Google AI Studio. It sends at most 24 sampled JPEG frames, never strategist notes or series references. This is a sparse visual baseline with unsupported audio/lip-sync/story coverage; an empty output is not proof of a flawless episode.
+The original visual baseline described below now has the optional [audio/dialogue extension](17-AUDIO-STORY-ANTHROPIC.md), including direct Anthropic readiness.
+
+The `openrouter-frames` profile pins `google/gemini-2.5-flash-lite` through Google AI Studio. It sends at most 24 sampled JPEG frames and, when local transcription succeeds, the automatic dialogue. It never sends strategist notes or series references. Sparse visual coverage remains partial; the new slice separately reports actual audio/story coverage. Lip sync remains unsupported; an empty output is not proof of a flawless episode.
 
 ## Spending contract
 
@@ -53,7 +55,7 @@ The application does not currently offer user-entered BYOK, invite-specific quot
 - The subsequent fixture-to-AI UI fix passed the production build/type check, full fixture browser flow, allowance suite, navigation/cancellation regressions and mocked conversion suite. Conversion checks cover explicit-click admission, same-upload reuse, stable retry identity and delayed fixture responses. No paid calls were made for this UI fix.
 - Four bounded owned six-second OpenRouter attempts were recorded. The first two hit the provider's JSON-schema state-complexity rejection. The wire schema now retains required fields/types/enums but removes nested length/numeric bounds; the full Pydantic bounds still validate responses locally. The third response failed validation; its exact validation substage was not retained, so its root cause is not asserted. Added safe generation-ID/stage diagnostics and the documented `Google` response display-name alias without changing routing. [OpenRouter response example](https://learn.openrouter.ai/courses/first-request/read-the-response).
 - The fourth attempt passed: 12 frames, one schema/evidence-valid but unverified finding, expected partial coverage, 4,344 input tokens and 211 output tokens, 5.966 seconds wall time. The provider reported **$0.0005188** for that successful call. This is connection/contract evidence, not accuracy or the total invoice for all attempts.
-- The shared ledger now contains **$.12 allocated + $.36 held**, leaving **$1.52** of the $2 allowance. Failed/uncertain reservations were not refunded. Source media, responses and diagnostic artifacts remain ignored/private; no customer episode was sent during these smoke tests.
+- At that checkpoint, the shared ledger contained **$.12 allocated + $.36 held**, leaving **$1.52** of the $2 allowance. Later audio/dialogue smoke calls are recorded in [the newer build slice](17-AUDIO-STORY-ANTHROPIC.md). Failed/uncertain reservations were not refunded. Source media, responses and diagnostic artifacts remain ignored/private; no customer episode was sent during these smoke tests.
 
 The local OpenRouter profile is enabled; Gemini and Ollama remain disabled. Independent source audits found no remaining blocker after reservation-error propagation and cancellation fixes. M1 remains unapproved/untagged, and the five-episode human-adjudicated benchmark and hosted release are still pending.
 

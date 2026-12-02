@@ -227,6 +227,10 @@ class OpenRouterTests(unittest.TestCase):
                  'description': 'A purported visible defect.', 'evidence_ids': ['unseen'], 'verification': 'baseline_unverified'}
         calls = []
         def reserve(*args, **kwargs):
+            if args[2].endswith('/settle'):
+                calls.append('settle')
+                self.assertEqual(kwargs['json']['result']['issues'], [])
+                return {}
             calls.append('reserve')
             self.assertEqual(kwargs['json']['upper_usd'], '0.12')
             self.assertEqual(kwargs['json']['call_id'], 'review:visual-baseline-v1')
@@ -243,11 +247,12 @@ class OpenRouterTests(unittest.TestCase):
              patch('fravli.ai_gateway.openrouter.review', side_effect=review), \
              patch('fravli.ai_gateway.rpc', side_effect=reserve) as rpc, TestClient(app) as client:
             response = client.post('/v1/analyze', json=body, headers={'Authorization': 'Bearer ' + 'a' * 64})
-        self.assertEqual(response.status_code, 502)
-        self.assertEqual(response.json()['detail']['code'], 'provider_invalid_evidence')
-        self.assertEqual(calls, ['price', 'reserve', 'infer'])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['issues'], [])
+        self.assertEqual(response.json()['usage']['rejected_candidates'], 1)
+        self.assertEqual(calls, ['price', 'reserve', 'infer', 'settle'])
         self.assertEqual(gather.call_args.args[1], 24)
-        rpc.assert_called_once()
+        self.assertEqual(rpc.call_count, 2)
 
     def test_gateway_preserves_safe_budget_codes_and_blocks_ambiguous_reservations(self):
         body = {'stage_id': 'stage', 'review_id': 'review', 'asset_id': 'asset', 'worker': 'worker',

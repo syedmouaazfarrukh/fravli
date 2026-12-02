@@ -99,7 +99,7 @@ def coverage(mode):
         {'category': category, 'status': 'simulated' if simulated else 'partial',
          'reason': 'Fixture output is simulated; no AI analysis.' if simulated else 'Sampled frames only; brief and temporal defects can be missed.'}
         for category in ['character_consistency', 'continuity', 'visual_defect']
-    ] + [{'category': category, 'status': 'unsupported', 'reason': 'No validated audiovisual detector in M1.'}
+    ] + [{'category': category, 'status': 'unsupported', 'reason': 'This review did not run a validated check for this category.'}
          for category in ['lip_sync', 'audio', 'story']]
 
 
@@ -108,19 +108,54 @@ def profiles():
     return [
         {'id': 'fixture', 'name': 'Demo fixture', 'description': 'Test the workflow with explicitly simulated findings. No AI or cost.',
          'available': True, 'mode': 'fixture', 'coverage': coverage('fixture')},
-        {'id': 'openrouter-frames', 'name': 'OpenRouter · sampled frames',
-         'description': 'Cloud visual baseline using Gemini Flash Lite through OpenRouter. Selected frames leave this device.',
+        {'id': 'openrouter-frames', 'name': 'OpenRouter · frames and dialogue',
+         'description': 'Cloud review using Gemini Flash Lite through OpenRouter. Sampled frames and available automatic transcript leave this device.',
          'available': live and os.getenv('ENABLE_OPENROUTER', 'false').lower() == 'true' and bool(os.getenv('OPENROUTER_MODEL')),
          'minimum_allowance_usd': os.getenv('OPENROUTER_CALL_RESERVATION_USD', '0.12'),
          'mode': 'live', 'coverage': coverage('live'), 'reason': None if live else 'Live inference is disabled by the operator.'},
-        {'id': 'gemini-frames', 'name': 'Gemini · sampled frames', 'description': 'Cloud visual baseline; sends sampled frames to the configured Gemini model.',
+        {'id': 'gemini-frames', 'name': 'Gemini · frames and dialogue', 'description': 'Cloud review; sends sampled frames and available automatic transcript to the configured Gemini model.',
          'minimum_allowance_usd': os.getenv('MODEL_CALL_RESERVATION_USD', '2'),
          'available': live and os.getenv('ENABLE_GEMINI', 'false').lower() == 'true' and bool(os.getenv('GEMINI_MODEL')),
          'mode': 'live', 'coverage': coverage('live'), 'reason': None if live else 'Live inference is disabled by the operator.'},
         {'id': 'ollama-vision', 'name': 'Ollama · local vision', 'description': 'Private configured image-capable Ollama model; sampled-frame coverage only.',
          'available': live and os.getenv('ENABLE_OLLAMA', 'false').lower() == 'true' and bool(os.getenv('OLLAMA_MODEL')), 'mode': 'live', 'coverage': coverage('live'),
          'reason': None if live else 'Live inference is disabled by the operator.'},
+        {'id': 'anthropic-frames', 'name': 'Anthropic · frames and dialogue',
+         'description': 'Cloud review with Claude Haiku. Sampled frames and available transcript leave this device.',
+         'available': live and os.getenv('ENABLE_ANTHROPIC', 'false').lower() == 'true' and bool(os.getenv('ANTHROPIC_MODEL')),
+         'minimum_allowance_usd': os.getenv('ANTHROPIC_CALL_RESERVATION_USD', '0.12'),
+         'mode': 'live', 'coverage': coverage('live'), 'reason': None if live else 'Live inference is disabled by the operator.'},
     ]
+
+
+def context_evidence(prepared):
+    """Text/signal evidence is distinct from image objects and never gets a media URL."""
+    transcript = prepared.get('transcript', {})
+    speech = [{'id': e['id'], 'timestamp_ms': e['start_ms'], 'end_ms': e['end_ms'],
+               'kind': 'transcript', 'text': e['text']} for e in transcript.get('segments', [])]
+    audio = [{'id': f'audio-{i}', 'timestamp_ms': e['start_ms'], 'end_ms': e['end_ms'],
+              'kind': 'audio', 'text': e['description']} for i, e in enumerate(prepared.get('audio_analysis', {}).get('segments', []))]
+    return speech + audio
+
+
+def review_coverage(mode, prepared, usage, status):
+    result = coverage(mode)
+    if mode == 'fixture':
+        return result
+    audio = prepared.get('audio_analysis', {})
+    transcript = prepared.get('transcript', {})
+    for item in result:
+        if item['category'] == 'lip_sync':
+            item['reason'] = 'Mouth motion and speech alignment are not analyzed.'
+        elif item['category'] == 'audio':
+            item['status'] = 'partial' if audio.get('status') == 'partial' else 'unsupported'
+            item['reason'] = audio.get('reason') or 'Audio signal checks were not run for this review.'
+        elif item['category'] == 'story':
+            checked = usage.get('story_analyzed') is True and transcript.get('status') == 'ready' and status in {'partial', 'completed'}
+            item['status'] = 'partial' if checked else 'unsupported'
+            item['reason'] = ('Sampled frames and an automatic transcript only; transcription can be wrong and wider episode context is absent.'
+                              if checked else 'No completed transcript-based story review. Speech may be absent, disabled or unavailable.')
+    return result
 
 
 class StrictModel(BaseModel):
@@ -131,7 +166,7 @@ class Issue(StrictModel):
     id: str = Field(default_factory=uid)
     start_ms: int = Field(ge=0)
     end_ms: int = Field(ge=0)
-    category: Literal['character_consistency', 'continuity', 'visual_defect']
+    category: Literal['character_consistency', 'continuity', 'visual_defect', 'audio', 'story']
     severity: Literal['minor', 'critical']
     description: str = Field(min_length=10, max_length=700)
     evidence_ids: list[str] = Field(min_length=1, max_length=8)
@@ -139,7 +174,8 @@ class Issue(StrictModel):
 
 
 def validate_issues(raw, prepared, mode):
-    evidence = {e['id']: e for e in prepared['evidence']}
+    evidence = {e['id']: {**e, 'kind': 'frame'} for e in prepared['evidence']}
+    evidence.update({e['id']: e for e in context_evidence(prepared)})
     issues, seen = [], set()
     for item in raw:
         issue = Issue.model_validate(item)
@@ -147,13 +183,27 @@ def validate_issues(raw, prepared, mode):
             raise ValueError('Finding interval is outside the source timeline')
         if any(e not in evidence for e in issue.evidence_ids):
             raise ValueError('Finding references nonexistent evidence')
+        kinds = {evidence[e]['kind'] for e in issue.evidence_ids}
+        if issue.category == 'story':
+            if 'transcript' not in kinds or not kinds <= {'frame', 'transcript'}:
+                raise ValueError('Story findings require transcript and optional image evidence only')
+            if not any(evidence[e]['kind'] == 'transcript' and evidence[e]['timestamp_ms'] <= issue.start_ms <= evidence[e]['end_ms'] for e in issue.evidence_ids):
+                raise ValueError('Story finding must start inside referenced transcript dialogue')
+        if issue.category == 'audio' and kinds != {'audio'}:
+            raise ValueError('Audio findings require signal evidence')
+        if issue.category not in {'audio', 'story'} and kinds != {'frame'}:
+            raise ValueError('Visual findings require image evidence')
         if issue.category in {'continuity', 'character_consistency'} and len(set(issue.evidence_ids)) < 2:
             raise ValueError('Comparison findings require two evidence moments')
+        if issue.category in {'continuity', 'character_consistency'}:
+            hashes = [evidence[e].get('sha256') for e in issue.evidence_ids]
+            if all(hashes) and len(set(hashes)) < 2:
+                raise ValueError('A visible change cannot be supported by byte-identical image evidence')
         if mode == 'fixture' and not issue.description.startswith('[SIMULATED]'):
             raise ValueError('Fixture findings must be explicitly simulated')
         if mode != 'fixture' and issue.verification == 'simulated':
             raise ValueError('Live findings cannot claim fixture verification')
-        if not any(abs(evidence[e]['timestamp_ms'] - issue.start_ms) <= 1500 for e in issue.evidence_ids):
+        if not any(evidence[e]['timestamp_ms'] - 1500 <= issue.start_ms <= evidence[e].get('end_ms', evidence[e]['timestamp_ms']) + 1500 for e in issue.evidence_ids):
             raise ValueError('Finding must be localized near referenced evidence')
         key = (issue.category, issue.start_ms, issue.description.casefold())
         if key not in seen:

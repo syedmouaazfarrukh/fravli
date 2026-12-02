@@ -15,6 +15,8 @@ from pathlib import Path
 
 import httpx
 from .errors import public_failure
+from .audio import analyze_wav
+from .transcript import validate_transcript
 
 from .common import (AI_GATEWAY_URL, MAX_DURATION, MEDIA_STORE_URL, ORCHESTRATOR_URL,
                      log, media_headers, rpc, uid, validate_issues)
@@ -125,10 +127,40 @@ def prepare(stage, stop):
             stored = store_file(path,key,token)
             evidence.append({'id':eid,'key':key,'timestamp_ms':max(0,min(duration_ms,round((pts-source_start)*1000))),
                              'source_pts_ms':round(pts*1000),'sha256':stored['sha256']})
-        return {'schema_version':1,'extractor_version':'m1-pts-2fps-v2','duration_ms':duration_ms,
+        audio_analysis = {'schema_version': 1, 'status': 'unavailable', 'duration_ms': duration_ms,
+                          'reason': 'No audio stream is present.', 'segments': []}
+        transcript = {'schema_version': 1, 'status': 'unavailable', 'segments': [],
+                      'language': None, 'model': 'faster-whisper-tiny-int8', 'reason': 'disabled' if audio else 'no_audio'}
+        audio_key = None
+        if audio:
+            wav = root / 'audio.wav'
+            try:
+                execute(['ffmpeg', '-nostdin', '-hide_banner', '-y', '-v', 'error', '-threads', '1',
+                         '-copyts', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov,matroska,webm',
+                         '-i', str(source), '-map', '0:a:0', '-vn', '-af',
+                         f'asetpts=PTS-({source_start})/TB,aresample=async=1:first_pts=0',
+                         '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-t', str(duration), str(wav)], stop, 60)
+                audio_analysis = analyze_wav(wav, duration_ms)
+                # Fixtures remain non-AI interaction tests and never invoke transcription.
+                if os.getenv('ENABLE_TRANSCRIPTION', 'false').lower() == 'true' and stage.get('profile_id') != 'fixture':
+                    audio_key = f'{asset}/audio-{stage["id"]}-{stage["fence"]}.bin'
+                    store_file(wav, audio_key, token)
+                    transcript = validate_transcript(rpc('POST', os.getenv('SPEECH_URL', 'http://speech:8000'),
+                        '/v1/transcribe', 'speech', json={'asset_id': asset, 'audio_key': audio_key,
+                        'media_token': token, 'duration_ms': duration_ms}, timeout=150), duration_ms).model_dump()
+            except Cancelled:
+                raise
+            except (ValueError, RuntimeError, httpx.HTTPError, OSError):
+                # Optional evidence never disguises failure as a clean check or loses the visual review.
+                log.warning('optional audio/transcript evidence unavailable')
+                transcript = {**transcript, 'status': 'unavailable', 'segments': [], 'reason': 'processing_failed'}
+                if audio_analysis['status'] != 'partial':
+                    audio_analysis['reason'] = 'Audio decoding or signal checks could not complete.'
+        return {'schema_version':1,'extractor_version':'m2-audio-dialogue-v1','duration_ms':duration_ms,
                 'width':width,'height':height,'rotation':rotation,'source_start_ms':round(source_start*1000),
                 'audio_offset_ms':round((float(audio.get('start_time',source_start))-source_start)*1000) if audio else None,
                 'has_audio':bool(audio),'source_sha256':hasher.hexdigest(),'proxy_key':proxy_key,
+                'audio_analysis':audio_analysis, 'transcript':transcript, 'audio_key':audio_key,
                 'timeline_map':{'source_origin_ms':round(source_start*1000),'proxy_origin_ms':0,'speed':1},'evidence':evidence}
 
 
@@ -139,6 +171,14 @@ def review(stage, stop):
         'stage_id':stage['id'],'review_id':stage['review_id'],'asset_id':stage['asset_id'],
         'worker':stage['worker'],'fence':stage['fence'],'profile_id':stage['profile_id'],
         'prepared':stage['prepared'],'media_token':stage['media_token']},timeout=180)
+    if stage['profile_id'] != 'fixture':
+        signal_issues = []
+        for index, item in enumerate(stage['prepared'].get('audio_analysis', {}).get('segments', [])):
+            signal_issues.append({'id': f'audio-{stage["review_id"]}-{index}', 'start_ms': item['start_ms'],
+                'end_ms': item['end_ms'], 'category': 'audio', 'severity': 'minor',
+                'description': item['description'], 'evidence_ids': [f'audio-{index}'],
+                'verification': 'baseline_unverified'})
+        result['issues'] = result.get('issues', []) + signal_issues
     result['issues'] = validate_issues(result.get('issues',[]),stage['prepared'],'fixture' if stage['profile_id']=='fixture' else 'live')
     return result
 

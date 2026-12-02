@@ -1,0 +1,17 @@
+# Optional, CPU-only service. Never downloaded or loaded by the normal AI image.
+FROM python:3.12.12-slim-bookworm
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
+    OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 TOKENIZERS_PARALLELISM=false
+WORKDIR /app
+COPY services/requirements-speech.lock /app/requirements-speech.lock
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --only-binary=:all: --require-hashes -r requirements-speech.lock \
+    && groupadd --gid 10001 fravli \
+    && useradd --uid 10001 --gid fravli --create-home fravli \
+    && mkdir -p /models/tiny && chown -R fravli:fravli /models
+COPY services/fravli /app/fravli
+USER fravli
+EXPOSE 8000
+# Exactly one worker: its nonblocking lock bounds total concurrent child processes.
+CMD ["uvicorn","fravli.speech:app","--host","0.0.0.0","--port","8000","--workers","1","--no-access-log"]
