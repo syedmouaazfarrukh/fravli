@@ -1,0 +1,48 @@
+{
+	admin off
+}
+
+import /etc/caddy/demo-access.caddy 
+
+{$FRAVLI_HOST} {
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		X-Frame-Options DENY
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Strict-Transport-Security "max-age=31536000"
+	}
+	request_body {
+		max_size 301MB
+	}
+	handle /gateway-health {
+		respond "ok" 200
+	}
+	@api path /api /api/*
+	handle @api {
+		route {
+			import demo_access
+			reverse_proxy api:8000 {
+				header_up -Authorization
+			}
+		}
+	}
+	@studio path /studio /studio/*
+	handle @studio {
+		route {
+			import demo_access
+			reverse_proxy studio:3000 {
+				header_up -Authorization
+			}
+		}
+	}
+	handle {
+		reverse_proxy marketing:3000
+	}
+}
+
+# Container-only readiness: no HTTP application listener or host port 8080.
+http://:8080 {
+	bind 127.0.0.1
+	respond /gateway-health "ok" 200
+}
