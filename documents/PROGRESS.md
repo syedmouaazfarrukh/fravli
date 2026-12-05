@@ -1,6 +1,6 @@
 # Fravli progress
 
-> Current: hosted session Anthropic key entry deployed and engineering-tested December 6. Operator-funded inference remains disabled; funded Anthropic validation and M2 quality/M3 approval remain open. [Connection and checks](27-SESSION-ANTHROPIC.md).
+> Current: submission email sent by Mo to Lina, confirmed December 6; awaiting feedback and the funded Anthropic test. Hosted session Anthropic key entry deployed and engineering-tested December 6. Operator-funded inference remains disabled; funded Anthropic validation and M2 quality/M3 approval remain open. [Connection and checks](27-SESSION-ANTHROPIC.md).
 
 ## 2026-11-29: planning session
 
@@ -238,3 +238,8 @@ Independent review cleared the change after fixing fallback and malformed-JSON e
 ## December 6 — session key entry deployed and checked
 
 Deployed source d380f42 to the existing Fravli VM; immutable 13-image AMD64 lock and 11 healthy running services verified, with credential-module hash parity in five backends. Preserved previous release and fresh pre-update database/media/config backup; no migration or ledger reset. Actual hosted key API and browser lifecycle passed using deliberately fake keys, all removed afterward; no provider request or paid AI test. Nine hosted API regression checks passed46.53s and real fixture browser workflow passed. Desktop and settled mobile screenshots inspected. Cap5.40/allocated0/held.44/remaining4.96 unchanged. Operator routes disabled, sessionAnthropictrue and pricepinDec5 verified; expiresDec13UTC. README/submission/privacy/connectionrunbook updated with limitations and unsent email. Funded Anthropic end-to-end review still pending; M2quality/M3manualapproval unchanged.
+
+
+## December 6 — submission email sent by Mo
+
+Mo confirmed sending Lina the demo and repository links, private access details, December 12 availability, and the disclosed provider-testing and analysis-quality limitations. Recorded the submission in README and the submission guide without publishing credentials. Await Foxelli’s response and coordinate the first funded Anthropic end-to-end review; no operator-funded test is scheduled. M2 quality remains open and M3 manual approval remains unrecorded. Documentation-only update; no deployment, inference call or allowance change.

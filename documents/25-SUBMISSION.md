@@ -76,30 +76,15 @@ Run these AI-quality checks only after a funded connection passes hosted validat
 3. Compare against every original note, recording addressed, partly addressed, missed and unresolved cases. Count false positives and duplicates as well as useful findings; keep subjective editorial disagreements explicit.
 4. Record the profile/model, source version, run status, time and cost. The [evaluation protocol](15-FOXELLI-EVALUATION-PROTOCOL.md) and [CLI](../tools/evals/README.md) support reproducible comparison. A fixture smoke test establishes engineering behavior only.
 
-## Submission email draft — not sent
+## Submission sent — December 6, 2026
 
-Mo authorized proceeding with submission without another paid AI test. This draft describes the available prototype and the pending connection accurately; it does not claim a working hosted AI review. No email has been sent. Share the demo password separately and privately.
+Mo confirmed sending the submission email to Lina. This is the sender’s confirmation; no mailbox delivery or recipient acknowledgement has been independently verified. Demo credentials were included in the private email and are deliberately omitted from this public repository.
 
-> Hi Lina,
->
-> Thank you again for the examples and the extended deadline. I’ve deployed Fravli and included the source code and local setup instructions:
->
-> Demo: https://fravli-35-231-138-104.sslip.io/studio/new
->
-> Repository: https://github.com/syedmouaazfarrukh/fravli
->
-> The demo username is foxelli; I’ll share the password separately. Access is available through December 12.
->
-> I haven’t received the Anthropic API key yet. I used my own OpenRouter credits during development and evaluation, but those are now exhausted. Without a connected key, the demo offers a clearly labelled workflow preview with illustrative notes rather than AI analysis.
->
-> I’ve added an Anthropic connection in Settings so you can enter your own key privately. Saving it does not start a review or use AI credits; explicitly starting an AI review charges your Anthropic account. The application and key-entry workflows have been tested, but the Anthropic integration still needs an end-to-end check with a funded key. Please circle back once your key is available so we can coordinate that first check.
->
-> This is a working prototype with further analysis-quality improvements needed. The current Anthropic route reviews sampled frames and transcripts, and the documentation explains its coverage and remaining limitations.
->
-> I’d appreciate your feedback on the approach and product so far.
->
-> Best,
-> Mouaaz
+The email shared the live demo, source repository and local setup instructions, with access through December 12. It disclosed that development OpenRouter credits were exhausted and Foxelli’s offered Anthropic key had not yet arrived. Reviewers can enter their own key in Settings: saving it makes no provider request, while explicitly starting a review charges their Anthropic account.
+
+The submitted message describes the Anthropic route as designed for real AI reviews, with its first funded end-to-end test still pending. Until that test, reviewers can explore the clearly labelled sample-review mode. It also identifies the product as a working prototype with remaining analysis-quality and coverage improvements, and asks Lina to circle back when the key is available.
+
+Next: await Foxelli’s response and coordinate one bounded funded Anthropic review. No further operator-funded test is scheduled. Sending the submission does not close M2’s quality gate or record M3 manual approval.
 
 ## 🔌 Connections needed
 
