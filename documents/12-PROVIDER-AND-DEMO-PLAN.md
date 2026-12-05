@@ -1,5 +1,7 @@
 # Provider connections and bounded demo plan
 
+> December 5 update: the narrow session-private Anthropic connection is being implemented under [the current contract](27-SESSION-ANTHROPIC.md). Broader multi-provider BYOK, persistent credentials and user accounts below remain planned.
+
 > December 2 implementation update: the operator-managed OpenRouter adapter, $2 lifetime allowance and user-facing error states are implemented. Use [the current allowance runbook](16-DEMO-ALLOWANCE.md). BYOK and invite quotas below remain planned; older key/campaign-control gaps and Gemini-only setup instructions are historical.
 
 

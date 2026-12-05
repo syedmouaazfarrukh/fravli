@@ -2,6 +2,7 @@
 import httpx
 
 MESSAGES = {
+    'provider_connection_expired': 'Your Anthropic connection expired, was removed or changed, or the server restarted. Reconnect in Settings and start a new review. This review cannot switch to another key.',
     'demo_budget_exhausted': 'The shared demo allowance is exhausted or too small for this review. Contact the demo owner for more allowance. You can still try the free fixture.',
     'demo_expired': 'This demo has expired. Contact the demo owner to extend access. The free fixture is still available.',
     'review_budget_exceeded': 'This review would exceed its AI budget. Contact the demo owner to adjust the review limit.',

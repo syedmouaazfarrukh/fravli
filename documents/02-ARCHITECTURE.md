@@ -245,3 +245,8 @@ Media preparation now adds bounded low-resolution scene cues while preserving th
 ## December 2: bounded OpenRouter model selection
 
 The AI gateway now selects an allowlisted model policy at process startup: Lite retains its frame/direct-audio episode paths; Haiku 4.5 pins the Anthropic endpoint through OpenRouter and accepts frames/transcript only. Price, context, modality and response-route checks fail closed, and no fallback changes the route. Haiku reserves $.24 per call/$.48 per two-pass review. The same 48-frame OpenRouter sampler is used for both models. No new container or database migration was introduced. Runtime remains Lite after the controlled comparison. [Current contract, evidence and remaining editorial/temporal gap](23-M2-PROVIDER-COMPARISON.md).
+
+
+## December 5 session-key extension
+
+The [session Anthropic connection](27-SESSION-ANTHROPIC.md) adds browser key entry → session/CSRF-protected API → authenticated AI-gateway memory. Only a non-secret immutable connection ID enters the existing job command. The gateway resolves keys from authoritative fenced job ownership, never from browser/worker-supplied owner IDs. No database or new container is required. Existing operator keys remain separate; session review never falls back to one. Restart discards keys and requires reconnecting. This is a bounded single-gateway demo design, not a distributed credential vault.

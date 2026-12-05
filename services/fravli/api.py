@@ -14,11 +14,12 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from psycopg.types.json import Jsonb
 from pydantic import Field
 
-from .common import (MAX_BYTES, MAX_DURATION, API_URL, ORCHESTRATOR_URL, MEDIA_STORE_URL, TERMINAL, StrictModel,
+from .common import (MAX_BYTES, MAX_DURATION, AI_GATEWAY_URL, API_URL, ORCHESTRATOR_URL, MEDIA_STORE_URL, TERMINAL, StrictModel,
                      authorize, capability, coverage, review_coverage, context_evidence, image_evidence, database, digest, log, media_headers, profiles, rpc, uid)
 
 from .budget import money, BudgetUnavailable, unavailable_allowance
 from .errors import detail
+from . import connections
 
 ORIGIN = os.getenv('APP_ORIGIN', 'http://localhost:18730').rstrip('/')
 
@@ -226,9 +227,62 @@ def session(request: Request, response: Response):
     return {'csrf_token': row['csrf'], 'expires_at': row['expires_at'].isoformat(), 'mode': 'guest'}
 
 
+def connection_rpc(method, session, *, json=None, internal=False):
+    if not connections.enabled():
+        if method == 'GET':
+            return {'enabled': False, 'connected': False, 'expires_at': None,
+                    'model': connections.anthropic.MODEL, 'validation': 'not_tested',
+                    'message': 'Session Anthropic connections are disabled.'}
+        raise HTTPException(503, 'Session Anthropic connections are disabled')
+    path = '/v1/connections/anthropic/' + str(session['id'])
+    if internal:
+        path += '/binding'
+    try:
+        result = rpc(method, AI_GATEWAY_URL, path, 'ai', **({'json': json} if json is not None else {}))
+        if not internal:
+            result = {k: result[k] for k in ('enabled', 'connected', 'expires_at', 'model', 'validation', 'message')}
+        return result
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        if status == 429:
+            raise HTTPException(429, 'Connection capacity reached; try later or contact the demo owner') from None
+        raise HTTPException(503, 'The connection could not be saved or checked. Please try again later.') from None
+    except (httpx.HTTPError, KeyError, TypeError):
+        raise HTTPException(503, 'The connection service is unavailable. Please try again later.') from None
+
+
+@app.get('/api/connections/anthropic')
+def get_anthropic_connection(response: Response, session=Depends(owner)):
+    response.headers['Cache-Control'] = 'no-store'
+    return connection_rpc('GET', session)
+
+
+@app.put('/api/connections/anthropic')
+async def save_anthropic_connection(request: Request, response: Response, session=Depends(owner)):
+    key = await connections.key_payload(request)
+    response.headers['Cache-Control'] = 'no-store'
+    return connection_rpc('PUT', session, json={'api_key': key.get_secret_value(), 'consent': True})
+
+
+@app.delete('/api/connections/anthropic')
+def delete_anthropic_connection(response: Response, session=Depends(owner)):
+    response.headers['Cache-Control'] = 'no-store'
+    return connection_rpc('DELETE', session)
+
+
 @app.get('/api/profiles')
-def get_profiles():
-    return {'profiles': profiles(), 'limits': {'max_duration_seconds': MAX_DURATION}}
+def get_profiles(request: Request, response: Response):
+    response.headers['Cache-Control'] = 'no-store'
+    connection = None
+    if request.cookies.get(COOKIE) and connections.enabled():
+        session_owner = owner(request)
+        try:
+            connection = connection_rpc('GET', session_owner)
+        except HTTPException as exc:
+            if exc.status_code != 503:
+                raise
+    return {'profiles': profiles(connection), 'limits': {'max_duration_seconds': MAX_DURATION}}
+
 
 
 def read_demo_budget():
@@ -321,7 +375,8 @@ def review(body: StartReview, request: Request, session=Depends(owner)):
     idem = request.headers.get('idempotency-key', '')
     if not 8 <= len(idem) <= 150:
         raise HTTPException(400, 'An Idempotency-Key of 8–150 characters is required')
-    profile = next((p for p in profiles() if p['id'] == body.profile_id), None)
+    connection = connection_rpc('GET', session, internal=True) if body.profile_id == 'anthropic-frames' and connections.enabled() else None
+    profile = next((p for p in profiles(connection) if p['id'] == body.profile_id), None)
     if not profile or not profile['available']:
         raise HTTPException(422, 'Review profile is unavailable')
     # Replay existing requests before checking the current allowance. This read is
@@ -352,6 +407,8 @@ def review(body: StartReview, request: Request, session=Depends(owner)):
         rid = uid()
         conn.execute('INSERT INTO product.reviews(id,owner_id,asset_id,profile_id,mode,coverage,idempotency_key) VALUES (%s,%s,%s,%s,%s,%s,%s)', (rid,session['id'],body.asset_id,body.profile_id,profile['mode'],Jsonb(profile['coverage']),idem))
         command = {'schema_version':1,'id':rid,'asset_id':body.asset_id,'owner_id':str(session['id']),'source_key':asset['source_key'],'profile_id':body.profile_id,'filename':asset['filename']}
+        if connection and connection.get('connected'):
+            command['connection_id'] = connection['connection_id']
         conn.execute('INSERT INTO product.outbox(review_id,command) VALUES (%s,%s)', (rid,Jsonb(command)))
     return {'id': rid}
 

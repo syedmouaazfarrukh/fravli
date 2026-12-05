@@ -98,7 +98,10 @@ def test_anthropic_checks_lease_before_evidence_count_then_reserves_before_gener
     body={'stage_id':'stage','review_id':'review','asset_id':'asset','worker':'worker','fence':1,
           'profile_id':'anthropic-frames','media_token':'unused','prepared':prepared()}
     events=[]
-    def rpc(method,base,path,*a,**kw): events.append(path.rsplit('/',1)[-1]);return {}
+    def rpc(method,base,path,*a,**kw):
+        action=path.rsplit('/',1)[-1]
+        events.append(action)
+        return {'owner_id':'owner','connection_id':None} if action=='credential-context' else {}
     def count(*a):events.append('count');return {'upper_usd':'.12'}
     def generate(*a):events.append('generate');return [],{}
     with patch.dict(os.environ,env), TestClient(ai_gateway.app) as client, \
@@ -108,7 +111,8 @@ def test_anthropic_checks_lease_before_evidence_count_then_reserves_before_gener
          patch.object(ai_gateway.anthropic,'review',side_effect=generate):
         response=client.post('/v1/analyze',json=body,headers={'Authorization':'Bearer '+'x'*64})
         assert response.status_code==200,response.text
-        assert events==['heartbeat','count','reserve','generate','settle']
+        assert events==['credential-context','heartbeat','credential-context','count',
+                        'reserve','credential-context','generate','settle']
 
 
 def test_mixed_candidates_keep_valid_findings_and_cached_result_never_regenerates():

@@ -96,6 +96,7 @@ class Command(StrictModel):
     source_key: str
     profile_id: str
     filename: str
+    connection_id: str | None = None
 
 
 @app.post('/v1/jobs', status_code=202)
@@ -103,9 +104,9 @@ def enqueue(body: Command, request: Request):
     authorize(request, 'orchestrator')
     with database() as conn:
         conn.execute("INSERT INTO workflow.jobs(id,asset_id,owner_id,profile_id,input) VALUES (%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
-                     (body.id, body.asset_id, body.owner_id, body.profile_id, Jsonb(body.model_dump())))
+                     (body.id, body.asset_id, body.owner_id, body.profile_id, Jsonb(body.model_dump(exclude_none=True))))
         job = conn.execute('SELECT * FROM workflow.jobs WHERE id=%s FOR UPDATE', (body.id,)).fetchone()
-        if job['input'] != body.model_dump():
+        if job['input'] != body.model_dump(exclude_none=True):
             raise HTTPException(409, 'Command identity conflict')
         conn.execute("INSERT INTO workflow.stages(id,job_id,kind) VALUES (%s,%s,'media') ON CONFLICT DO NOTHING", (uid(), body.id))
         if job['version'] == 0:
@@ -169,6 +170,25 @@ def locked_stage(conn, stage_id, body):
             or stage['lease_until'] <= datetime.now(timezone.utc) or stage['job_status'] in TERMINAL):
         raise HTTPException(409, 'Stale or cancelled stage lease')
     return stage
+
+
+class CredentialContext(Fence):
+    review_id: str
+    asset_id: str
+    profile_id: str
+
+
+@app.post('/v1/stages/{stage_id}/credential-context')
+def credential_context(stage_id: str, body: CredentialContext, request: Request):
+    authorize(request, 'orchestrator')
+    with database() as conn:
+        stage = locked_stage(conn, stage_id, body)
+        job = conn.execute('SELECT * FROM workflow.jobs WHERE id=%s', (stage['job_id'],)).fetchone()
+        if (stage['kind'] != 'review' or str(job['id']) != body.review_id
+                or str(job['asset_id']) != body.asset_id or job['profile_id'] != body.profile_id
+                or job['profile_id'] != 'anthropic-frames'):
+            raise HTTPException(409, 'Review identity does not match the current stage')
+        return {'owner_id': str(job['owner_id']), 'connection_id': job['input'].get('connection_id')}
 
 
 @app.post('/v1/stages/{stage_id}/heartbeat')

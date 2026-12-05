@@ -8,7 +8,7 @@ Fravli is a video-review studio in development, starting with short, AI-generate
 
 > **Status, 2026-12-05.** The **HTTPS demo is deployed and the fixture workflow works**. Hosted AI is paused: the first owned-clip smoke reached OpenRouter but failed with insufficient provider credit, confirmed by a read-only account check. No AI result was produced or retried. The cloud ledger retains the $.44 hold, leaving **$4.96 of $5.40**; local historical reservations remain $9.60 with local paid inference disabled, preserving the authorized $15 total. **M2 quality and M3 acceptance remain open.**
 
-**Submission decision:** Mo requested proceeding without further paid AI testing. Foxelli’s offered Anthropic key has not arrived; AI stays disabled and no new provider call is scheduled. The submission includes the deployed fixture preview, source, local setup and the documented quality limitations.
+**Submission decision:** No further operator-funded AI tests. Foxelli’s key is still pending. A session-private Anthropic connection is being added in Settings so a reviewer can enter their own key and explicitly start reviews charged to that account; [connection contract and verification](documents/27-SESSION-ANTHROPIC.md). Saving a key makes no provider request and does not prove that inference works. The operator-funded routes remain disabled.
 
 **[Open the hosted demo](https://fravli-35-231-138-104.sslip.io)** · **[Foxelli submission guide](documents/25-SUBMISSION.md)** · **[Verified release evidence and operations](documents/26-HOSTED-RELEASE.md)**. The studio/API use a shared demo login supplied privately. Until a funded provider connection passes a bounded test, only free simulated fixture reviews are available.
 

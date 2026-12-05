@@ -47,6 +47,8 @@ def gateway(monkeypatch):
     def rpc(method, base, path, *args, **kwargs):
         action = path.rsplit('/', 1)[-1]
         state['events'].append(action)
+        if action == 'credential-context':
+            return state.get('context', {'owner_id': 'owner', 'connection_id': None})
         if action == 'reserve':
             state['reservation'] = deepcopy(kwargs['json'])
             return {'cached': state['cached']} if state['cached'] is not None else {}
@@ -67,11 +69,15 @@ def gateway(monkeypatch):
         chosen = selected if selected is not None else body.prepared['evidence']
         return [(record, 'owned-mocked-image') for record in chosen]
 
-    def count(*args):
+    def count(*args, **kwargs):
+        state.setdefault('count_keys', []).append(kwargs.get('api_key'))
+        if state.get('revoke_after_count'):
+            ai_gateway.credential_store.delete('owner')
         state['events'].append('count')
         return {'upper_usd': '.12'}
 
-    def review(prompt, images, schema, admission):
+    def review(prompt, images, schema, admission, **kwargs):
+        state.setdefault('review_keys', []).append(kwargs.get('api_key'))
         if schema is ai_gateway.Observations:
             state['events'].append('first-generation')
             return deepcopy(state['first']), {'actual_cost_usd': '.0009', 'tokens': {'input': 100, 'output': 20}}
@@ -203,8 +209,10 @@ def test_empty_candidate_list_uses_no_second_generation_and_accounts_first_cost(
 def test_anthropic_checks_lease_before_each_count_and_generation(gateway):
     response = gateway['post']('anthropic-frames')
     assert response.status_code == 200, response.text
-    assert gateway['events'] == ['heartbeat', 'count', 'reserve', 'first-generation',
-                                 'heartbeat', 'count', 'heartbeat', 'verification-generation', 'settle']
+    assert gateway['events'] == ['credential-context', 'heartbeat', 'credential-context', 'count',
+                                 'reserve', 'credential-context', 'first-generation', 'heartbeat',
+                                 'credential-context', 'count', 'heartbeat', 'credential-context',
+                                 'verification-generation', 'settle']
     assert Decimal(gateway['reservation']['upper_usd']) == Decimal('.24')
 
 
@@ -249,3 +257,38 @@ def test_cached_replay_never_returns_operator_only_audit(gateway):
     assert result.json()=={'issues':[],'usage':{'provider_calls':1}}
     assert 'private-marker' not in result.text
     assert gateway['events']==['reserve']
+
+
+def test_byok_uses_same_immutable_credential_for_both_passes(gateway, monkeypatch):
+    from pydantic import SecretStr
+    from fravli.connections import CredentialStore
+    monkeypatch.setenv('ENABLE_SESSION_ANTHROPIC', 'true')
+    monkeypatch.setenv('ANTHROPIC_API_KEY', 'operator-key-must-never-be-used')
+    store = CredentialStore()
+    monkeypatch.setattr(ai_gateway, 'credential_store', store)
+    store.save('owner', SecretStr('sk-ant-owned-test-key-0000000000'))
+    gateway['context'] = {'owner_id': 'owner', 'connection_id': store.status('owner', internal=True)['connection_id']}
+    response = gateway['post']('anthropic-frames')
+    assert response.status_code == 200, response.text
+    assert gateway['count_keys'] == ['sk-ant-owned-test-key-0000000000']*2
+    assert gateway['review_keys'] == ['sk-ant-owned-test-key-0000000000']*2
+    assert 'sk-ant-owned-test-key' not in response.text
+    assert 'api_key' not in str(gateway['reservation'])
+    assert 'sk-ant-owned-test-key' not in str(gateway['settled'])
+
+
+def test_revoke_after_free_count_blocks_paid_generation(gateway, monkeypatch):
+    from pydantic import SecretStr
+    from fravli.connections import CredentialStore
+    monkeypatch.setenv('ENABLE_SESSION_ANTHROPIC', 'true')
+    store = CredentialStore()
+    monkeypatch.setattr(ai_gateway, 'credential_store', store)
+    store.save('owner', SecretStr('sk-ant-owned-test-key-0000000000'))
+    gateway['context'] = {'owner_id': 'owner', 'connection_id': store.status('owner', internal=True)['connection_id']}
+    gateway['revoke_after_count'] = True
+    response = gateway['post']('anthropic-frames')
+    assert response.status_code == 409, response.text
+    assert response.json()['detail']['code'] == 'provider_connection_expired'
+    assert response.json()['detail']['reservation_held'] is True
+    assert 'first-generation' not in gateway['events']
+    assert not gateway['settled']

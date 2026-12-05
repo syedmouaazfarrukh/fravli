@@ -46,7 +46,7 @@ Do not use `down -v` as normal shutdown: it deletes persistent data. Local deplo
 
 ## AI connections
 
-The operator’s OpenRouter connection has no usable provider credit. Mo selected Foxelli’s offered Anthropic connection, but no key has arrived and Mo has explicitly stopped further paid AI testing. Only fixture mode is advertised. Submission proceeds with this limitation; no top-up or new test is scheduled. Future activation requires the key, an agreed spending authorization and a bounded validation. The failed smoke is preserved without retry or reservation release. Browser-based bring-your-own-key is not implemented. For a local installation, configure keys privately on the server and deliberately enable the relevant flags in `.env`; never put keys in chat, screenshots, Git or browser code.
+The operator’s OpenRouter connection has no usable provider credit. Mo selected Foxelli’s offered Anthropic connection, but no key has arrived and Mo has explicitly stopped further paid AI testing. Only fixture mode is advertised. Submission proceeds with this limitation; no top-up or new test is scheduled. Future activation requires the key, an agreed spending authorization and a bounded validation. The failed smoke is preserved without retry or reservation release. Session-private Anthropic key entry is being added under [the connection contract](27-SESSION-ANTHROPIC.md); it does not test the key or start a review automatically. For a local installation, configure keys privately on the server and deliberately enable the relevant flags in `.env`; never put keys in chat, screenshots, Git or browser code.
 
 | Profile | Evidence / scope | Setup |
 |---|---|---|
@@ -90,7 +90,7 @@ Mo authorized proceeding with submission without another paid AI test. This draf
 >
 > Repository and local setup: https://github.com/syedmouaazfarrukh/fravli
 >
-> The hosted application and a clearly labelled sample workflow are available, along with Docker instructions for running it locally. Live AI reviews are currently disabled while I await the Anthropic API key you offered. Please send it through a secure channel so we can arrange activation and validation. The direct Anthropic adapter reviews sampled frames and transcripts; it does not analyze audio directly.
+> The hosted application and a clearly labelled sample workflow are available, along with Docker instructions for running it locally. Without your own connection, the demo shows illustrative sample notes rather than AI analysis. Please send it through a secure channel so we can arrange activation and validation. The direct Anthropic adapter reviews sampled frames and transcripts; it does not analyze audio directly.
 >
 > The submission guide explains the approach, testing results and limitations. The evaluation did not yet demonstrate reliable coverage of all strategist feedback, so partial and unassessed categories are shown explicitly rather than treated as passes.
 >

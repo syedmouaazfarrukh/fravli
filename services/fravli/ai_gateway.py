@@ -1,5 +1,7 @@
 """Provider boundary. Fixture never makes a model call; live calls require operator opt-in."""
+import asyncio
 import base64
+from contextlib import asynccontextmanager
 import json
 import os
 import re
@@ -12,10 +14,70 @@ from pydantic import Field
 
 from .common import (MEDIA_STORE_URL, ORCHESTRATOR_URL, Issue, StrictModel, authorize,
                      media_headers, profiles, rpc, validate_issues, visual_verification_enabled, image_evidence)
-from . import errors, openrouter, anthropic, verification, episode
+from . import errors, openrouter, anthropic, verification, episode, connections
 from .sampling import choose_evidence
 
-app = FastAPI(title='Fravli AI gateway', docs_url=None, redoc_url=None)
+credential_store = connections.CredentialStore()
+
+
+@asynccontextmanager
+async def lifespan(app):
+    async def expire_keys():
+        while True:
+            credential_store.prune()
+            await asyncio.sleep(30)
+    task = asyncio.create_task(expire_keys())
+    try:
+        yield
+    finally:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+        credential_store.clear()
+
+
+app = FastAPI(title='Fravli AI gateway', lifespan=lifespan, docs_url=None, redoc_url=None)
+
+
+@app.get('/v1/connections/anthropic/{owner_id}')
+@app.get('/v1/connections/anthropic/{owner_id}/binding')
+def connection_status(owner_id: str, request: Request):
+    authorize(request, 'ai')
+    return credential_store.status(owner_id, internal=request.url.path.endswith('/binding'))
+
+
+@app.put('/v1/connections/anthropic/{owner_id}')
+async def connection_save(owner_id: str, request: Request):
+    authorize(request, 'ai')
+    key = await connections.key_payload(request)
+    return credential_store.save(owner_id, key)
+
+
+@app.delete('/v1/connections/anthropic/{owner_id}')
+def connection_delete(owner_id: str, request: Request):
+    authorize(request, 'ai')
+    return credential_store.delete(owner_id)
+
+
+def credential_context(body):
+    context = rpc('POST', ORCHESTRATOR_URL, f'/v1/stages/{body.stage_id}/credential-context', 'orchestrator',
+                  json={'worker': body.worker, 'fence': body.fence, 'review_id': body.review_id,
+                        'asset_id': body.asset_id, 'profile_id': body.profile_id})
+    if not isinstance(context, dict) or not context.get('owner_id') or 'connection_id' not in context:
+        raise connections.unavailable()
+    return context
+
+
+def anthropic_options(body, bound, *, held=False):
+    # Recheck the authoritative fenced stage and live memory binding before each
+    # evidence transfer / paid send. Revocation cannot recall a request in flight.
+    if credential_context(body) != bound:
+        raise connections.unavailable(held=held)
+    if bound['connection_id'] is None:
+        return {}
+    return {'api_key': credential_store.resolve(bound['owner_id'], bound['connection_id'], held=held)}
 
 
 class Analysis(StrictModel):
@@ -194,8 +256,12 @@ def analyze(body: Analysis,request: Request):
             'description':'[SIMULATED] Inspect this moment using the evidence panel; this demo note is not a detected defect.',
             'evidence_ids':[e['id']],'verification':'simulated'}],
             'usage':{'mode':'fixture','provider_calls':0,'estimated_cost_usd':0,'cost_note':'No AI was called.'}}
+    bound = credential_context(body) if body.profile_id == 'anthropic-frames' else None
+    session_connection = bool(bound and bound['connection_id'] is not None)
+    if session_connection:
+        anthropic_options(body, bound)
     available=next((p for p in profiles() if p['id']==body.profile_id and p['available']),None)
-    if not available:
+    if not available and not session_connection:
         raise HTTPException(422,'Live inference profile is disabled or unconfigured')
     if body.profile_id not in {'gemini-frames','ollama-vision','openrouter-frames','anthropic-frames','openrouter-episode'}:
         raise HTTPException(422,'Unknown provider adapter')
@@ -234,7 +300,7 @@ def analyze(body: Analysis,request: Request):
             json={'worker': body.worker, 'fence': body.fence})
     # OpenRouter checks metadata; Anthropic counts the actual evidence payload (free, but sent remotely).
     checked=(openrouter.preflight(episode=True) if is_episode else openrouter.preflight() if body.profile_id=='openrouter-frames' else
-             anthropic.preflight(prompt(body,images), images, Observations) if body.profile_id=='anthropic-frames' else None)
+             anthropic.preflight(prompt(body,images), images, Observations, **anthropic_options(body, bound)) if body.profile_id=='anthropic-frames' else None)
     upper=(checked['upper_usd'] if checked else
            os.getenv('MODEL_CALL_RESERVATION_USD','2') if body.profile_id=='gemini-frames' else '0')
     if verify_enabled:
@@ -282,7 +348,7 @@ def analyze(body: Analysis,request: Request):
         elif body.profile_id=='openrouter-frames':
             issues,usage=openrouter.review(prompt(body,images),images,Observations,checked)
         elif body.profile_id=='anthropic-frames':
-            issues,usage=anthropic.review(prompt(body,images), images, Observations, checked)
+            issues,usage=anthropic.review(prompt(body,images), images, Observations, checked, **anthropic_options(body, bound, held=True))
         else:
             issues,usage=gemini(body,images) if body.profile_id=='gemini-frames' else ollama(body,images)
         selected_ids={item['id'] for item,_ in images}
@@ -361,7 +427,7 @@ def analyze(body: Analysis,request: Request):
             try:
                 verify_images = gather(body, 24, selected=verify_evidence)
                 verify_prompt = verification.verification_prompt(selected, verify_evidence)
-                checked_verify = (anthropic.preflight(verify_prompt, verify_images, verification.VerificationResponse)
+                checked_verify = (anthropic.preflight(verify_prompt, verify_images, verification.VerificationResponse, **anthropic_options(body, bound, held=True))
                                   if body.profile_id == 'anthropic-frames' else openrouter.preflight() if is_episode else checked)
                 # Preserve the admitted bound if a provider/configuration changes mid-review.
                 if Decimal(checked_verify['upper_usd']) > (Decimal('0.12') if is_episode else Decimal(upper) / 2):
@@ -371,7 +437,8 @@ def analyze(body: Analysis,request: Request):
                 provider_calls = 2
                 adapter = anthropic if body.profile_id == 'anthropic-frames' else openrouter
                 verdicts, verify_usage = adapter.review(verify_prompt, verify_images,
-                                                        verification.VerificationResponse, checked_verify)
+                                                        verification.VerificationResponse, checked_verify,
+                                                        **(anthropic_options(body, bound, held=True) if body.profile_id == 'anthropic-frames' else {}))
                 accepted_visual, _ = verification.validate_verdicts(verdicts, selected)
                 state = 'completed'
             except httpx.HTTPStatusError:

@@ -231,6 +231,27 @@ class AnthropicTests(unittest.TestCase):
             self.connection.post.assert_called_once()
 
 
+    def test_explicit_session_key_is_used_and_bound_without_env_mutation(self):
+        key = 'session-unit-test-secret'
+        self.connection.post.return_value = httpx.Response(200, json={'input_tokens':1000})
+        admission = adapter.preflight(self.prompt, self.images, Observations, api_key=key)
+        self.assertEqual(self.connection.post.call_args.kwargs['headers']['x-api-key'], key)
+        self.connection.post.reset_mock()
+        self.connection.post.return_value = httpx.Response(200, json=self.payload)
+        with self.assertRaises(HTTPException):
+            adapter.review(self.prompt,self.images,Observations,admission,api_key='replacement-secret')
+        self.connection.post.assert_not_called()
+        adapter.review(self.prompt,self.images,Observations,admission,api_key=key)
+        self.assertEqual(self.connection.post.call_args.kwargs['headers']['x-api-key'],key)
+        self.assertEqual(os.environ['ANTHROPIC_API_KEY'],'test-only-fake-secret')
+        self.assertNotIn(key,json.dumps(admission))
+
+    def test_explicit_empty_key_never_uses_operator_credentials(self):
+        with self.assertRaises(HTTPException):
+            adapter.preflight(self.prompt,self.images,Observations,api_key='')
+        self.client_factory.assert_not_called()
+
+
 class KeySetupTests(unittest.TestCase):
     def setUp(self):
         spec = importlib.util.spec_from_file_location('connect_anthropic', ROOT / 'scripts/connect_anthropic.py')

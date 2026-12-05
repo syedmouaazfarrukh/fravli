@@ -1,6 +1,6 @@
 """Direct Claude vision adapter; no tools, caching, automatic retry or fallback.
 
-Pins researched 2026-12-02 (operator review expires 2026-12-09 UTC):
+Pins verified 2026-12-05 (operator review expires 2026-12-13 UTC):
 https://platform.claude.com/docs/en/models/haiku-4-5/overview
 https://platform.claude.com/docs/en/build-with-claude/vision
 https://platform.claude.com/docs/en/build-with-claude/token-counting
@@ -27,8 +27,8 @@ from .openrouter import decimal_value, failure
 
 BASE_URL = 'https://api.anthropic.com/v1'
 MODEL = 'claude-haiku-4-5-20251001'
-PRICE_REVISION = 'haiku45-2026-12-02'
-PRICE_VALID_UNTIL = datetime(2026, 12, 9, tzinfo=timezone.utc)
+PRICE_REVISION = 'haiku45-2026-12-05'
+PRICE_VALID_UNTIL = datetime(2026, 12, 13, tzinfo=timezone.utc)
 INPUT_PRICE = Decimal('0.000001')
 OUTPUT_PRICE = Decimal('0.000005')
 MAX_OUTPUT = 2048
@@ -39,8 +39,8 @@ MAX_IMAGE_BYTES = 10 * 1024 * 1024
 RESERVATION = Decimal('0.12')
 
 
-def configured(*, held=False):
-    if (not os.getenv('ANTHROPIC_API_KEY')
+def configured(*, held=False, api_key=None):
+    if (not credential(api_key)
             or os.getenv('ANTHROPIC_MODEL', MODEL) != MODEL):
         raise failure('provider_configuration', 'Configure the Anthropic key and pinned model.', held=held)
     if (os.getenv('ANTHROPIC_PRICE_REVISION', PRICE_REVISION) != PRICE_REVISION
@@ -53,8 +53,13 @@ def configured(*, held=False):
         raise failure('provider_budget_configuration', 'Anthropic requires the pinned $0.12 reservation.', held=held) from None
 
 
-def headers():
-    return {'x-api-key': os.getenv('ANTHROPIC_API_KEY', ''), 'anthropic-version': '2023-06-01'}
+def credential(api_key=None):
+    # None selects the operator connection; an explicit empty key never falls back.
+    return os.getenv('ANTHROPIC_API_KEY', '') if api_key is None else api_key
+
+
+def headers(api_key=None):
+    return {'x-api-key': credential(api_key), 'anthropic-version': '2023-06-01'}
 
 
 def provider_error(response, held):
@@ -161,20 +166,20 @@ def request_body(prompt, images, observations):
             'output_config': {'format': {'type': 'json_schema', 'schema': schema}}}
 
 
-def fingerprint(body):
+def fingerprint(body, api_key=None):
     # Bind preflight to the exact credential as well as payload: key changes
     # after admission cannot redirect a reserved request to another account.
-    key_hash = hashlib.sha256(os.getenv('ANTHROPIC_API_KEY', '').encode()).hexdigest()
+    key_hash = hashlib.sha256(credential(api_key).encode()).hexdigest()
     return hashlib.sha256((key_hash + json.dumps(body, sort_keys=True, separators=(',', ':'))).encode()).hexdigest()
 
 
-def preflight(prompt, images, observations):
+def preflight(prompt, images, observations, *, api_key=None):
     """Count the exact input, then return admission for the caller to reserve.
 
     This uploads evidence to the free token-count endpoint; never call it from
     health checks. It does NOT send a billable Messages request or reserve money.
     """
-    configured()
+    configured(api_key=api_key)
     try:
         body = request_body(prompt, images, observations)
     except (ValueError, KeyError, TypeError, AttributeError, binascii.Error):
@@ -182,7 +187,7 @@ def preflight(prompt, images, observations):
     counted_body = {key: body[key] for key in ('model', 'messages', 'thinking', 'output_config')}
     try:
         with httpx.Client(timeout=30, trust_env=False, follow_redirects=False) as client:
-            response = client.post(BASE_URL + '/messages/count_tokens', headers=headers(), json=counted_body)
+            response = client.post(BASE_URL + '/messages/count_tokens', headers=headers(api_key), json=counted_body)
         if response.status_code != 200:
             raise provider_error(response, False)
         count = response.json()['input_tokens']
@@ -204,7 +209,7 @@ def preflight(prompt, images, observations):
             raise failure('provider_budget_configuration', 'The Anthropic estimate exceeds the call reservation.')
         return {'upper_usd': str(RESERVATION), 'price_bound_usd': str(price_bound),
                 'counted_input_tokens': count, 'input_token_allowance': input_allowance,
-                'request_sha256': fingerprint(body), 'price_revision': PRICE_REVISION}
+                'request_sha256': fingerprint(body, api_key), 'price_revision': PRICE_REVISION}
     except httpx.TimeoutException:
         raise failure('provider_timeout', 'Anthropic token counting timed out; inference was not started.', retryable=True) from None
     except httpx.HTTPError:
@@ -213,15 +218,15 @@ def preflight(prompt, images, observations):
         raise failure('provider_catalog_drift', 'Anthropic token counting returned an invalid response; inference was not started.') from None
 
 
-def review(prompt, images, observations, admission):
+def review(prompt, images, observations, admission, *, api_key=None):
     """Caller MUST reserve admission['upper_usd'] before this function.
 
     Any failure keeps that reservation; there are no automatic retries.
     """
-    configured(held=True)
+    configured(held=True, api_key=api_key)
     try:
         body = request_body(prompt, images, observations)
-        if (fingerprint(body) != admission['request_sha256']
+        if (fingerprint(body, api_key) != admission['request_sha256']
                 or admission['price_revision'] != PRICE_REVISION
                 or decimal_value(admission['upper_usd']) != RESERVATION
                 or type(admission['input_token_allowance']) is not int
@@ -236,7 +241,7 @@ def review(prompt, images, observations, admission):
         raise failure('provider_invalid_input', 'The Anthropic request no longer matches its preflight.', held=True, status=422) from None
     try:
         with httpx.Client(timeout=120, trust_env=False, follow_redirects=False) as client:
-            response = client.post(BASE_URL + '/messages', headers=headers(), json=body)
+            response = client.post(BASE_URL + '/messages', headers=headers(api_key), json=body)
         if response.status_code != 200:
             raise provider_error(response, True)
         payload = response.json()

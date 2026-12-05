@@ -8,8 +8,8 @@ export default function Privacy() {
         <p className="eyebrow">YOUR FOOTAGE, CLEAR BOUNDARIES</p>
         <h1>Privacy & control.</h1>
         <p>
-          Fravli is an early local developer preview; this build is not a public
-          hosted service. This page describes the application’s behavior; the
+          Fravli is an early prototype that can run locally or as a hosted demo.
+          This page describes the application’s behavior; the
           operator of your deployment controls its infrastructure and
           configuration.
         </p>
@@ -52,6 +52,27 @@ export default function Privacy() {
             submission. The provider’s terms and data handling apply to that
             processing. Local hosting alone is not a guarantee of local
             inference.
+          </p>
+        </section>
+        <section>
+          <h2>Your Anthropic connection</h2>
+          <p>
+            When enabled by the operator, Settings lets you enter your own
+            Anthropic API key. It is sent to this deployment and held in the AI
+            service’s memory for your browser session, for up to eight hours.
+            It is not saved in browser storage, the application database or
+            backups, and is never returned to the browser. Disconnecting,
+            replacing the connection or restarting the AI service removes access
+            to the saved key. A request already sent to Anthropic may still
+            complete and incur charges.
+          </p>
+          <p>
+            Saving a key does not test it or start an AI request. Starting a live
+            review sends sampled frames and any available transcript to Anthropic
+            and bills your Anthropic account. Fravli’s review spending limit is
+            separate from that account’s credit balance. The hosting operator
+            controls the server that handles the key; use only a deployment you
+            trust. Direct Anthropic review does not analyze audio directly.
           </p>
         </section>
         <section>

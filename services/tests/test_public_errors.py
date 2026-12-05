@@ -69,7 +69,7 @@ def test_existing_paid_request_replays_even_when_budget_is_unavailable(monkeypat
     @contextmanager
     def db(): yield Connection()
     monkeypatch.setattr(api,'database',db)
-    monkeypatch.setattr(api,'profiles',lambda:[{**PROFILE,'available':True}])
+    monkeypatch.setattr(api,'profiles',lambda connection=None:[{**PROFILE,'available':True}])
     monkeypatch.setattr(api,'read_demo_budget',lambda:pytest.fail('Replay must not read current budget'))
     from starlette.requests import Request
     request=Request({'type':'http','headers':[(b'idempotency-key',b'repeat-request')]})

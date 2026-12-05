@@ -116,8 +116,10 @@ def profile_allowance(profile_id, env_name):
     return decimal_string(amount * (2 if visual_verification_enabled(profile_id) else 1))
 
 
-def profiles():
+def profiles(connection=None):
     live = os.getenv('ENABLE_LIVE_AI', 'false').lower() == 'true'
+    session_anthropic = os.getenv('ENABLE_SESSION_ANTHROPIC', 'false').lower() == 'true'
+    connected = session_anthropic and bool(connection and connection.get('connected'))
     router_model = os.getenv('OPENROUTER_MODEL', '')
     router_names = {'google/gemini-2.5-flash-lite': 'Gemini Flash Lite',
                     'anthropic/claude-haiku-4.5': 'Claude Haiku 4.5'}
@@ -152,9 +154,11 @@ def profiles():
          'reason': None if live else 'Live inference is disabled by the operator.'},
         {'id': 'anthropic-frames', 'name': 'Anthropic · frames and dialogue',
          'description': 'Cloud review with Claude Haiku. Sampled frames and available transcript leave this device.',
-         'available': live and os.getenv('ENABLE_ANTHROPIC', 'false').lower() == 'true' and bool(os.getenv('ANTHROPIC_MODEL')),
+         'available': connected if session_anthropic else (live and os.getenv('ENABLE_ANTHROPIC', 'false').lower() == 'true' and bool(os.getenv('ANTHROPIC_MODEL'))),
+         'connection_source': 'session' if session_anthropic else 'operator',
          'minimum_allowance_usd': profile_allowance('anthropic-frames', 'ANTHROPIC_CALL_RESERVATION_USD'),
-         'mode': 'live', 'coverage': coverage('live'), 'reason': None if live else 'Live inference is disabled by the operator.'},
+         'mode': 'live', 'coverage': coverage('live'),
+         'reason': (None if connected else 'Connect your Anthropic API key in Settings. Saving does not test the key.') if session_anthropic else (None if live else 'Live inference is disabled by the operator.')},
     ]
 
 

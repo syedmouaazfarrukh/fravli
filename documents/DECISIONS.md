@@ -143,3 +143,10 @@ M2 remains open and failed its recorded quality gate; deployment is not accuracy
 ## December 5 — submit without further paid AI testing
 
 Mo selected Foxelli’s offered Anthropic connection, then confirmed that no key has arrived and explicitly instructed proceeding without another paid AI test or further personal AI spending. Submission now proceeds with the verified hosted fixture, source and local setup, and the disclosed incomplete AI validation/quality results. Do not top up OpenRouter, prompt for a key now, enable live inference or schedule another paid test. Both hosted and local paid inference remain disabled; caps and existing holds remain unchanged. Future activation requires Foxelli’s key and agreed spending authorization/validation. The direct Anthropic adapter is frame/transcript-only. No email was sent; the submission draft was updated. This is a submission-scope decision, not M2/M3 approval.
+
+
+## December 5 — session Anthropic connection build
+
+Mo requested browser key entry for Foxelli and correction of the misleading $4.96 demo label. Implemented an explicitly consented, session-private, eight-hour memory-only Anthropic connection; saving never calls the provider. Immutable job binding and fenced owner resolution prevent cross-session use or fallback after revoke/replace/restart. Operator-funded inference remains disabled; existing budget reservations stay intact. The UI distinguishes the spending limit from unknown provider credit and labels saved keys as live-test pending. No new paid test is authorized.
+
+Independent review cleared the change after fixing fallback and malformed-JSON edge cases. 434 tests plus 126 subtests passed (two opt-in database skips), six release configuration checks and both app typechecks passed. Mocked browser lifecycle checked consent, clearing, no key retention, error redaction, no automatic review, and 320/390/768 layouts. Native AMD64 deployment and actual hosted connection/fixture checks follow. [Contract](27-SESSION-ANTHROPIC.md). M2/M3 approval unchanged.
