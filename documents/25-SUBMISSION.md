@@ -1,6 +1,6 @@
 # Fravli — Foxelli submission guide
 
-December 5, 2026. **The HTTPS fixture demo is deployed; submission proceeds without further paid AI testing at Mo’s request.** Foxelli’s offered Anthropic key has not yet been received, so hosted AI remains disabled. The hosted smoke failed with insufficient OpenRouter credit. M2 quality and M3 acceptance remain open; the application deployment is not an accuracy approval.
+Updated December 6, 2026. **The HTTPS fixture demo is deployed; submission proceeds without further paid AI testing at Mo’s request.** Foxelli’s offered Anthropic key has not yet been received. Operator-funded AI remains disabled; reviewers can supply their own key in Settings. The hosted smoke failed with insufficient OpenRouter credit. M2 quality and M3 acceptance remain open; the application deployment is not an accuracy approval.
 
 | Deliverable | Location / state |
 |---|---|
@@ -11,7 +11,7 @@ December 5, 2026. **The HTTPS fixture demo is deployed; submission proceeds with
 
 ## Try the product
 
-Open the studio and enter the shared demo username **foxelli** and password supplied privately. Choose **New review** and use the free fixture to inspect the workflow. Live AI profiles are paused until a funded provider connection passes a bounded hosted test. Start with one 1–2 minute episode; MP4/MOV/WebM files are limited to 300 MB and 240 seconds. Check the displayed demo allowance before starting. The allowance is shared across demo users and records conservative reservations; it is not the provider's wallet balance. An exhausted allowance blocks new paid reviews, while the free fixture remains available.
+Open the studio and enter the shared demo username **foxelli** and password supplied privately. Choose **New review** and use the free fixture to inspect the workflow. To try real inference, save your own key in Settings → Your Anthropic connection and explicitly start an Anthropic review. This route has not been validated with a funded Anthropic account; saving the key is not a live test. Start with one 1–2 minute episode; MP4/MOV/WebM files are limited to 300 MB and 240 seconds. Check the displayed demo allowance before starting. The allowance is shared across demo users and records conservative reservations; it is not the provider's wallet balance. An exhausted allowance blocks new paid reviews, while the free fixture remains available.
 
 The cloud demo has a $5.40 allocation, with $.44 held for the failed live smoke and **$4.96 remaining**. That is app allowance, not usable provider credit. The existing $15 total is preserved; $9.60 of historical local usage/holds remains preserved and local paid inference is disabled. A live episode review reserves up to $.44. Hosted access is scheduled through December 12, 2026, with application expiry and VM stop at **December 13, 00:00 UTC**. The hosted allowance is shared, so the dashboard is the source for its current remaining amount.
 
@@ -46,7 +46,7 @@ Do not use `down -v` as normal shutdown: it deletes persistent data. Local deplo
 
 ## AI connections
 
-The operator’s OpenRouter connection has no usable provider credit. Mo selected Foxelli’s offered Anthropic connection, but no key has arrived and Mo has explicitly stopped further paid AI testing. Only fixture mode is advertised. Submission proceeds with this limitation; no top-up or new test is scheduled. Future activation requires the key, an agreed spending authorization and a bounded validation. The failed smoke is preserved without retry or reservation release. Session-private Anthropic key entry is being added under [the connection contract](27-SESSION-ANTHROPIC.md); it does not test the key or start a review automatically. For a local installation, configure keys privately on the server and deliberately enable the relevant flags in `.env`; never put keys in chat, screenshots, Git or browser code.
+The operator’s OpenRouter connection has no usable provider credit. Mo selected Foxelli’s offered Anthropic connection, but no key has arrived and Mo has explicitly stopped further paid AI testing. Visitors without their own saved key see only fixture mode available. Submission proceeds with this limitation; no top-up or new test is scheduled. Future activation requires the key, an agreed spending authorization and a bounded validation. The failed smoke is preserved without retry or reservation release. Session-private Anthropic key entry is implemented under [the connection contract](27-SESSION-ANTHROPIC.md); it does not test the key or start a review automatically. For a local installation, configure keys privately on the server and deliberately enable the relevant flags in `.env`; never put keys in chat, screenshots, Git or application source. The masked Settings form is the intended browser entry point.
 
 | Profile | Evidence / scope | Setup |
 |---|---|---|
@@ -82,17 +82,21 @@ Mo authorized proceeding with submission without another paid AI test. This draf
 
 > Hi Lina,
 >
-> Thank you again for the examples and the extended deadline. Here is Fravli, my episode-reviewer submission:
+> Thank you again for the examples and the extended deadline. I’ve deployed Fravli and included the source code and local setup instructions:
 >
-> Live demo: https://fravli-35-231-138-104.sslip.io/studio/new
+> Demo: https://fravli-35-231-138-104.sslip.io/studio/new
 >
-> Demo username: foxelli (password supplied separately). Access is scheduled through December 12, 2026.
+> Repository: https://github.com/syedmouaazfarrukh/fravli
 >
-> Repository and local setup: https://github.com/syedmouaazfarrukh/fravli
+> The demo username is foxelli; I’ll share the password separately. Access is available through December 12.
 >
-> The hosted application and a clearly labelled sample workflow are available, along with Docker instructions for running it locally. Without your own connection, the demo shows illustrative sample notes rather than AI analysis. Please send it through a secure channel so we can arrange activation and validation. The direct Anthropic adapter reviews sampled frames and transcripts; it does not analyze audio directly.
+> I haven’t received the Anthropic API key yet. I used my own OpenRouter credits during development and evaluation, but those are now exhausted. Without a connected key, the demo offers a clearly labelled workflow preview with illustrative notes rather than AI analysis.
 >
-> The submission guide explains the approach, testing results and limitations. The evaluation did not yet demonstrate reliable coverage of all strategist feedback, so partial and unassessed categories are shown explicitly rather than treated as passes.
+> I’ve added an Anthropic connection in Settings so you can enter your own key privately. Saving it does not start a review or use AI credits; explicitly starting an AI review charges your Anthropic account. The application and key-entry workflows have been tested, but the Anthropic integration still needs an end-to-end check with a funded key. Please circle back once your key is available so we can coordinate that first check.
+>
+> This is a working prototype with further analysis-quality improvements needed. The current Anthropic route reviews sampled frames and transcripts, and the documentation explains its coverage and remaining limitations.
+>
+> I’d appreciate your feedback on the approach and product so far.
 >
 > Best,
 > Mouaaz
@@ -102,6 +106,6 @@ Mo authorized proceeding with submission without another paid AI test. This draf
 | Item | State / remaining verification |
 |---|---|
 | Hosted URL | Verified HTTPS, nine hosted API checks, browser fixture workflow and initial backup/restore passed; [evidence](26-HOSTED-RELEASE.md) |
-| Demo inference | Disabled; no further paid tests authorized. $.44 hold and $4.96 app allowance preserved. Submission proceeds with fixture access |
-| Direct Anthropic key | Selected connection; awaiting Foxelli’s key and future spending authorization/validation. Frames/transcript only |
+| Demo inference | Operator-funded routes disabled; personal Anthropic reviews require explicit reviewer action. No paid test by the operator. $.44 hold and $4.96 safety allowance preserved |
+| Direct Anthropic key | Enter privately in Settings; saving makes no provider request. A funded-account review remains pending. Frames/transcript only |
 | Quality acceptance | Human adjudication and stronger temporal/editorial coverage remain open; deployment is not M2 approval |

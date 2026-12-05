@@ -1,5 +1,7 @@
 # Local and GCP operating blueprint
 
+> Session Anthropic configuration: [key entry, expiry, billing and validation](27-SESSION-ANTHROPIC.md). The single AI gateway keeps keys only in memory; restarting it requires reviewers to reconnect. Never run multiple gateway replicas without replacing this credential design.
+
 > December 5 hosted demo: use the [actual release record](26-HOSTED-RELEASE.md) and [submission guide](25-SUBMISSION.md) for the deployed configuration. The sections below retain the original operations design where it differs.
 
 > December 2 implementation update: the operator-managed OpenRouter adapter, $2 lifetime allowance and user-facing error states are implemented. Use [the current allowance runbook](16-DEMO-ALLOWANCE.md). BYOK and invite quotas below remain planned; older key/campaign-control gaps and Gemini-only setup instructions are historical.

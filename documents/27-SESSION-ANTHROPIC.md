@@ -30,7 +30,15 @@ The existing direct adapter uses `claude-haiku-4-5-20251001`, sampled JPEGs and 
 
 ## Verification and release
 
-Pending implementation verification in this change. Required checks: isolation and revoked bindings, safe invalid input, explicit credential propagation through both model passes, no network on save, no secret echo/storage, unchanged allowance, browser connect/disconnect and narrow-screen layout, hosted fixture regression and immutable deployed image identity. No paid provider test is authorized for this work.
+Implementation checks passed: 434 tests plus 126 subtests (two optional database tests skipped), six release-configuration checks, and both frontend TypeScript checks. Independent review cleared session isolation, immutable job binding, explicit credential propagation through both model passes, expiry/revocation/restart behavior, no fallback, bounded input and redacted errors. Mocked browser tests passed consent, CSRF header, immediate key clearing, no browser-storage retention, malformed-response redaction, zero review/asset starts and 320/390/768-pixel layouts. No provider request was made.
+
+Deployed source `d380f423a898e7db777895aef0f500d3c2768a03` to the existing GCP demo. All 13 immutable AMD64 image references and 11 healthy running services were verified, with new credential-module hashes matching in five backend images. The API and AI gateway have session mode enabled, operator inference disabled and the renewed provider pin. A pre-release database/media/config backup and the prior image lock were retained; runtime configuration is backed up privately off the VM. No schema migration was needed.
+
+Actual HTTPS connection checks passed: two independent sessions, CSRF/Origin rejection, malformed-input redaction, save/status/disconnect, no secret or connection ID returned, non-cacheable responses, session-only profile availability and unchanged allowance. Deliberately fake keys exercised storage only and were removed; no provider request was made. A test initially required exactly `no-store`; it was corrected to accept the application’s stricter `private, no-store` header, after which the complete endpoint check passed.
+
+The real hosted browser flow passed consent, saving, cleared fields, no key in browser storage, profile selection, disconnect, zero automatic review starts, no page errors and responsive layout. Desktop and settled mobile screenshots were inspected. Nine hosted API regression checks passed in 46.53 seconds, and the real browser fixture upload/playback/evidence/seek/reload/themes/sidebar/mobile/delete flow passed. The ledger remains $0 allocated + $.44 held, leaving $4.96 of $5.40.
+
+Funded Anthropic authentication, generation and end-to-end inference remain untested. No AI credits were spent on this extension. M2 quality and M3 manual acceptance remain open.
 
 ## 🔌 Connections needed
 

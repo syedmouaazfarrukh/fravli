@@ -1,6 +1,6 @@
 # December 5 hosted release
 
-The HTTPS demo is deployed. Hosted AI inference is paused because the configured provider account has no usable credit; initial recovery checks passed. This record separates deployment evidence from the still-open M2 accuracy work.
+The HTTPS demo is deployed. Operator-funded AI inference is paused because the configured provider account has no usable credit. The later session Anthropic extension lets reviewers enter their own key in Settings; funded-provider validation is pending. Initial recovery checks passed. This record separates deployment evidence from the still-open M2 accuracy work.
 
 | Resource | Value |
 |---|---|
@@ -9,8 +9,8 @@ The HTTPS demo is deployed. Hosted AI inference is paused because the configured
 | Compute / disk | `e2-standard-2`, 2 vCPU / 8 GiB; 50 GiB balanced persistent boot disk |
 | Network | Dedicated `fravli-demo` VPC; `fravli-demo-us-east1` subnet; public TCP 80/443, SSH only through IAP |
 | VM credentials | No service account or OAuth scopes; fresh application secrets outside source/images |
-| Source release | `07ff82d4d996c227908e6b9f63e1ed6437812447` |
-| Runtime release | `/opt/fravli/releases/07ff82d/compose.gcp.yaml`; immutable image lock beside it |
+| Current source release | `d380f423a898e7db777895aef0f500d3c2768a03` (session Anthropic extension) |
+| Runtime release | `/opt/fravli/releases/d380f42/compose.gcp.yaml`; immutable image lock beside it |
 | Private configuration | `/opt/fravli/runtime.env`, mode 0600; never print resolved Compose configuration |
 | Persistence | Compose project `fravli`; separate database, media, speech-model and Caddy volumes |
 | Demo end | Application expiry and VM auto-stop: December 13, 2026 at 00:00 UTC |
@@ -21,7 +21,7 @@ Existing MARKY resources were not reused or modified. The demo has no GPU and no
 
 The December 5 local ledger contained $7.56 allocated plus $2.04 held, with no active review. Those $9.60 of reservations remain untouched. Local paid inference was disabled and its cap reduced to $9.60; the separate hosted ledger receives the remaining $5.40, preserving the authorized $15 aggregate ceiling. Each episode review remains bounded by $.44. No shared OpenRouter-account limit was changed, and provider wallet credit is not the dashboard allowance.
 
-The marketing site is public. The studio and all `/api` routes require a shared demo username/password supplied privately. Existing browser sessions still isolate each visitor's reviews and media. The Basic Authorization header is stripped before proxying to application services. This gate is not an individual account system, invite quota or browser BYOK implementation. HTTPS uses Caddy with persistent certificate state; application cookies are Secure and HttpOnly.
+The marketing site is public. The studio and all `/api` routes require a shared demo username/password supplied privately. Existing browser sessions still isolate each visitor's reviews and media. The Basic Authorization header is stripped before proxying to application services. This gate is not an individual account system or invite quota. The separate session Anthropic feature is scoped to the guest browser session. HTTPS uses Caddy with persistent certificate state; application cookies are Secure and HttpOnly.
 
 ## Operator commands
 
@@ -54,7 +54,7 @@ The VM's scheduled stop is not deletion. Disk and reserved-IP charges continue a
 
 At published on-demand rates, approximately **$1.90/day** before egress, model charges, tax or credits: 24 × ($.06701142 VM + 50 × $.000136986 balanced disk + $.005 IPv4). Pricing sources: [Compute Engine](https://cloud.google.com/products/compute/pricing/general-purpose), [persistent disks](https://cloud.google.com/compute/disks-image-pricing), [external IPv4](https://cloud.google.com/vpc/network-pricing). Credit eligibility and remaining free-credit balance are unverified. This is an estimate, not a billing report or a free-tier claim.
 
-## Verification
+## Initial December 5 verification
 
 The release configuration passed six focused tests and independent review. An isolated Caddy test verified authentication for API/studio paths (including encoded variants), public marketing routing, health response and HTTP-to-HTTPS redirects. These checks do not substitute for external certificate or app tests.
 
@@ -75,3 +75,12 @@ Initial recovery checks passed after pausing admissions and stopping writers. A 
 After the services restarted, HTTPS, the saved review, session access, media byte-range playback and the unchanged $.44 hold/$4.96 remaining allowance all passed. Only fixture mode is advertised as available while provider credit is exhausted. No earlier hosted release exists for a rollback demonstration; stopping the new instance is the fallback.
 
 No hosted AI success, quality improvement or M2/M3 approval is claimed. Mo subsequently selected Foxelli’s offered Anthropic connection, confirmed that no key had arrived, and instructed submission to proceed without further paid AI testing. Keep live inference disabled; no top-up, key prompt or new test is scheduled. Any future activation needs the key, an agreed spending authorization and separate bounded validation, preserving all caps and holds. The existing direct Anthropic adapter supports frames/transcripts, not direct audio.
+
+
+## December 6 — session Anthropic extension deployed
+
+The [session-key contract and verification](27-SESSION-ANTHROPIC.md) records the current release. Native AMD64 images were rebuilt from `d380f42`, retaining unchanged database/gateway/speech images. The prior `07ff82d` release remains available; a new private database/media/config backup was taken before activation. No database migration or ledger reset occurred. Rollback restores the prior release symlink and its private runtime configuration; because no schema changed, the database remains in place. Restoring an old database solely to change spending balances is forbidden. No rollback exercise was needed or claimed.
+
+Current image lock SHA-256: `26c0400404aa3efc73f2ff8919ccf15bb8fc650af14830d447c61077955eb1b7`. All 13 image references are AMD64; all 11 running service identities/health and five new credential-module hashes matched. Session mode is enabled, operator-funded inference remains disabled, and the Anthropic pin matches the December 5 revision. Private runtime configuration and the image lock were copied off the VM. The pre-update data backup remains on the VM; the earlier independently restored off-VM backup remains retained.
+
+Real HTTPS session-key API and browser tests passed using deliberately fake keys without any provider request; keys were disconnected afterward. Nine hosted API regressions passed in 46.53 seconds, and the full real-browser fixture flow passed. The $5.40 limit, $.44 hold and $4.96 remaining allowance are unchanged. No paid AI call was made. Actual funded Anthropic inference and M2 quality acceptance remain pending.
