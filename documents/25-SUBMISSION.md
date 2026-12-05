@@ -1,17 +1,19 @@
 # Fravli — Foxelli submission guide
 
-December 5, 2026. **Demo release in progress; M2 quality work remains open.** Deployment is authorized for today's submission without implying that the quality milestone has passed.
+December 5, 2026. **The HTTPS fixture demo is deployed; submission proceeds without further paid AI testing at Mo’s request.** Foxelli’s offered Anthropic key has not yet been received, so hosted AI remains disabled. The hosted smoke failed with insufficient OpenRouter credit. M2 quality and M3 acceptance remain open; the application deployment is not an accuracy approval.
 
 | Deliverable | Location / state |
 |---|---|
 | Source and local setup | [GitHub repository](https://github.com/syedmouaazfarrukh/fravli) and commands below |
-| Hosted studio | Pending successful HTTPS and external workflow verification; no live URL is claimed yet |
-| Release checks | [M3 deployment handoff](milestones/M3.md) |
+| Hosted studio | [Verified HTTPS studio](https://fravli-35-231-138-104.sslip.io/studio/new); shared demo login supplied privately; fixture available |
+| Release checks | [Verified release and recovery evidence](26-HOSTED-RELEASE.md), [M3 deployment handoff](milestones/M3.md) |
 | Evaluation evidence | [Five-cut results](22-M2-LIVE-RESULTS.md), [provider comparison](23-M2-PROVIDER-COMPARISON.md), [latest scoring fix](24-ASSESSMENT-CITATION-FIX.md) |
 
 ## Try the product
 
-Open the studio, choose **New review**, upload a video, and explicitly select an available live profile for AI analysis. Start with one 1–2 minute episode; MP4/MOV/WebM files are limited to 300 MB and 240 seconds. Check the displayed demo allowance before starting. The allowance is shared across demo users and records conservative reservations; it is not the provider's wallet balance. An exhausted allowance blocks new paid reviews, while the free fixture remains available.
+Open the studio and enter the shared demo username **foxelli** and password supplied privately. Choose **New review** and use the free fixture to inspect the workflow. Live AI profiles are paused until a funded provider connection passes a bounded hosted test. Start with one 1–2 minute episode; MP4/MOV/WebM files are limited to 300 MB and 240 seconds. Check the displayed demo allowance before starting. The allowance is shared across demo users and records conservative reservations; it is not the provider's wallet balance. An exhausted allowance blocks new paid reviews, while the free fixture remains available.
+
+The cloud demo has a $5.40 allocation, with $.44 held for the failed live smoke and **$4.96 remaining**. That is app allowance, not usable provider credit. The existing $15 total is preserved; $9.60 of historical local usage/holds remains preserved and local paid inference is disabled. A live episode review reserves up to $.44. Hosted access is scheduled through December 12, 2026, with application expiry and VM stop at **December 13, 00:00 UTC**. The hosted allowance is shared, so the dashboard is the source for its current remaining amount.
 
 After processing, click a finding or evidence timestamp to seek the original video. Open a criterion card for its evidence, scope, limitations and Foxelli provenance; use the **Transcript** and **Coverage** tabs for details. Keep the same browser session to return through Library. Guest access is browser-specific, lasts seven days, and is not an account or a shareable review link. Clearing cookies loses access. Delete test assets through the UI when finished.
 
@@ -44,12 +46,12 @@ Do not use `down -v` as normal shutdown: it deletes persistent data. Local deplo
 
 ## AI connections
 
-Hosted reviewers use the operator's configured connection and allowance. Browser-based bring-your-own-key is not implemented. For a local installation, configure keys privately on the server and deliberately enable the relevant flags in `.env`; never put keys in chat, screenshots, Git or browser code.
+The operator’s OpenRouter connection has no usable provider credit. Mo selected Foxelli’s offered Anthropic connection, but no key has arrived and Mo has explicitly stopped further paid AI testing. Only fixture mode is advertised. Submission proceeds with this limitation; no top-up or new test is scheduled. Future activation requires the key, an agreed spending authorization and a bounded validation. The failed smoke is preserved without retry or reservation release. Browser-based bring-your-own-key is not implemented. For a local installation, configure keys privately on the server and deliberately enable the relevant flags in `.env`; never put keys in chat, screenshots, Git or browser code.
 
 | Profile | Evidence / scope | Setup |
 |---|---|---|
 | `fixture` | Simulated findings; real media pipeline | Default; no key or model charge |
-| `openrouter-episode` | Gemini Flash Lite: selected context/detail/dense frames plus direct audio; six provisional category assessments | Existing operator connection for the demo; [configuration and controls](16-DEMO-ALLOWANCE.md), [episode contract](20-EPISODE-ASSESSMENT.md) |
+| `openrouter-episode` | Gemini Flash Lite: selected context/detail/dense frames plus direct audio; six provisional category assessments | Implemented; hosted route paused for insufficient provider credit; [configuration and controls](16-DEMO-ALLOWANCE.md), [episode contract](20-EPISODE-ASSESSMENT.md) |
 | `openrouter-frames` | Sampled images and available transcript; Gemini Flash Lite or the allowlisted Claude Haiku route | [Exact Lite/Haiku configuration](23-M2-PROVIDER-COMPARISON.md#local-provider-configuration); Haiku is frame-only, not episode/audio parity |
 | `anthropic-frames` | Direct Anthropic connection; sampled images and available transcript | `python3 scripts/connect_anthropic.py` saves a key with hidden input; [enablement instructions](17-AUDIO-STORY-ANTHROPIC.md). Direct-account validation remains separate from the tested OpenRouter route |
 
@@ -67,6 +69,8 @@ Foxelli's evaluator rubric is **issues found 40%, false positives 25%, approach 
 
 ## Recommended evaluation
 
+Run these AI-quality checks only after a funded connection passes hosted validation; fixture output must not count as model evidence.
+
 1. Use the exact source cut associated with its strategist notes. Select a live profile rather than fixture, and retain the result even if the run fails or returns no findings.
 2. Inspect every finding against the source, including its timing and plausible alternative explanations. Verify provisional scores by opening their evidence; do not treat a model's own confidence as accuracy.
 3. Compare against every original note, recording addressed, partly addressed, missed and unresolved cases. Count false positives and duplicates as well as useful findings; keep subjective editorial disagreements explicit.
@@ -74,17 +78,19 @@ Foxelli's evaluator rubric is **issues found 40%, false positives 25%, approach 
 
 ## Submission email draft — not sent
 
-Replace the bracketed URL only after the hosted checks pass.
+Mo authorized proceeding with submission without another paid AI test. This draft describes the available prototype and the pending connection accurately; it does not claim a working hosted AI review. No email has been sent. Share the demo password separately and privately.
 
 > Hi Lina,
 >
 > Thank you again for the examples and the extended deadline. Here is Fravli, my episode-reviewer submission:
 >
-> Live demo: [verified HTTPS studio URL]
+> Live demo: https://fravli-35-231-138-104.sslip.io/studio/new
+>
+> Demo username: foxelli (password supplied separately). Access is scheduled through December 12, 2026.
 >
 > Repository and local setup: https://github.com/syedmouaazfarrukh/fravli
 >
-> The demo accepts a video and presents timestamped findings, evidence and provisional category assessments. It includes a configured AI connection with a limited shared demo allowance; no API key is needed to try that connection. A direct Anthropic connection can also be configured locally with your own key.
+> The hosted application and a clearly labelled sample workflow are available, along with Docker instructions for running it locally. Live AI reviews are currently disabled while I await the Anthropic API key you offered. Please send it through a secure channel so we can arrange activation and validation. The direct Anthropic adapter reviews sampled frames and transcripts; it does not analyze audio directly.
 >
 > The submission guide explains the approach, testing results and limitations. The evaluation did not yet demonstrate reliable coverage of all strategist feedback, so partial and unassessed categories are shown explicitly rather than treated as passes.
 >
@@ -95,7 +101,7 @@ Replace the bracketed URL only after the hosted checks pass.
 
 | Item | State / remaining verification |
 |---|---|
-| Hosted URL | Deployment in progress; external HTTPS, upload, review and seek checks required before sending |
-| Demo inference | Operator-managed provider and remaining allowance must be verified on the host; no browser key entry |
-| Direct Anthropic key | Optional for a separate locally configured provider test; does not provide direct-audio parity |
+| Hosted URL | Verified HTTPS, nine hosted API checks, browser fixture workflow and initial backup/restore passed; [evidence](26-HOSTED-RELEASE.md) |
+| Demo inference | Disabled; no further paid tests authorized. $.44 hold and $4.96 app allowance preserved. Submission proceeds with fixture access |
+| Direct Anthropic key | Selected connection; awaiting Foxelli’s key and future spending authorization/validation. Frames/transcript only |
 | Quality acceptance | Human adjudication and stronger temporal/editorial coverage remain open; deployment is not M2 approval |

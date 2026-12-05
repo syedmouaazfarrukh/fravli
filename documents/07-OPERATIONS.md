@@ -1,9 +1,11 @@
 # Local and GCP operating blueprint
 
+> December 5 hosted demo: use the [actual release record](26-HOSTED-RELEASE.md) and [submission guide](25-SUBMISSION.md) for the deployed configuration. The sections below retain the original operations design where it differs.
+
 > December 2 implementation update: the operator-managed OpenRouter adapter, $2 lifetime allowance and user-facing error states are implemented. Use [the current allowance runbook](16-DEMO-ALLOWANCE.md). BYOK and invite quotas below remain planned; older key/campaign-control gaps and Gemini-only setup instructions are historical.
 
 
-Status: M1 local runtime implemented; GCP release, backup/restore and live inference remain unverified. Use the exact current [README startup commands](../README.md#run-locally) and [M1 evidence/manual script](milestones/M1.md). The remaining GCP sections are planned contracts, not executable deployment claims.
+Historical blueprint status: M1 local runtime implemented. The December 5 GCP deployment and initial backup/restore are now verified in the release record above; hosted AI validation remains incomplete. Use the exact current [README startup commands](../README.md#run-locally) and [M1 evidence/manual script](milestones/M1.md). The remaining GCP sections are planned contracts, not executable deployment claims.
 
 ## Local operation
 

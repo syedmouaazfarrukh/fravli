@@ -127,3 +127,19 @@ Mo reported four core scorecards unassessed in an episode review. Private raw-re
 Raised the assessment citation limit to 128 while retaining every citation and all grounding, modality and score-alignment guards; 129 remains invalid. Policy `findings-aligned-ratings-v4`. Offline replay recovers provisional character/continuity 5/5; visual/story remain withheld for unsupported deductions, lip sync remains unassessed, Audio 5/5 unchanged. This is structural recovery, not accuracy validation. Original review/audit unchanged; no paid call, cap change, reservation release or milestone approval.
 
 Validation:410 tests plus 126 subtests; 11 opt-in skips. Independent source review found no blocker. [Exact diagnosis and limits](24-ASSESSMENT-CITATION-FIX.md).
+
+
+## December 5 — hosted demo deployed; provider funding blocks AI readiness
+
+Mo requested urgent deployment for the submission. Deployed source `07ff82d` to the isolated `fravli-demo` VM in `marky-513121` (`us-east1-b`), with trusted HTTPS at https://fravli-35-231-138-104.sslip.io, a private shared demo login, immutable AMD64 image identities, and 11 healthy services. Existing MARKY resources were preserved. Native sequential builds ran on the new VM, avoiding local emulation/model load. The [release record](26-HOSTED-RELEASE.md) documents the deliberate registry-plan exception, cost and expiry.
+
+Six release-configuration tests, independent configuration review, nine external API checks and the real-browser fixture workflow passed. Desktop/mobile screenshots were inspected; upload, source/evidence playback, seeking, session isolation, cancellation/deletion and readable failure handling were checked. Initial database/media backup restored successfully in isolation, including matching database counts and all 279 media-file hashes; restart preserved the existing review, playback, session and allowance.
+
+The sole hosted two-minute owned-clip AI test reached inference but failed with OpenRouter's insufficient-credit response. Read-only provider metadata confirmed no usable account balance. No retry or release of its $.44 hold occurred. Paid profiles are paused; free fixture mode is usable. The hosted allowance is $4.96 remaining of $5.40. Historical local reservations remain $9.60 with local paid inference disabled, preserving the authorized aggregate $15 ceiling. A funded provider connection and a successful bounded live smoke are required before AI submission readiness.
+
+M2 remains open and failed its recorded quality gate; deployment is not accuracy approval. M3 is deployed with engineering checks, but live-inference acceptance and Mo's manual approval remain open. No email was sent and no approval tag was created. The VM automatically stops December 13 at 00:00 UTC; retained disk/IP remain billable. Estimated running cost is $1.90/day before traffic/model costs, with GCP credits unverified.
+
+
+## December 5 — submit without further paid AI testing
+
+Mo selected Foxelli’s offered Anthropic connection, then confirmed that no key has arrived and explicitly instructed proceeding without another paid AI test or further personal AI spending. Submission now proceeds with the verified hosted fixture, source and local setup, and the disclosed incomplete AI validation/quality results. Do not top up OpenRouter, prompt for a key now, enable live inference or schedule another paid test. Both hosted and local paid inference remain disabled; caps and existing holds remain unchanged. Future activation requires Foxelli’s key and agreed spending authorization/validation. The direct Anthropic adapter is frame/transcript-only. No email was sent; the submission draft was updated. This is a submission-scope decision, not M2/M3 approval.
